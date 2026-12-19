@@ -1,0 +1,9 @@
+node_modules/
+wa_auth/
+db_data/
+agent_media_store.json
+radar_leads.json
+saved_wa_contacts.json
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm

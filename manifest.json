@@ -1,0 +1,18 @@
+{
+  "name": "Whoof Agent",
+  "short_name": "Whoof Agent",
+  "description": "Whoof Agent — Dashboard Multi-Agent AI, Inbox WhatsApp Business, Kalender & Keuangan",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#211a16",
+  "theme_color": "#26201d",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "logo.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
