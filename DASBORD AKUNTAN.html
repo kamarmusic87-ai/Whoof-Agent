@@ -1994,6 +1994,69 @@
       <section id="tab-keuangan" class="tab-panel hidden space-y-5">
         <!-- PANE: BUKU KAS & LAPORAN (Eksisting) -->
         <div id="keuangan-laporan-pane" class="space-y-5">
+        <!-- Panel Custom Agent Khusus Rekap Keuangan (Di Atas) -->
+        <div class="glass-card rounded-3xl p-5 sm:p-6 space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="flex items-center gap-3 min-w-0">
+              <div id="fin-agent-avatar" class="w-10 h-10 rounded-2xl bg-amber-500/20 border border-amber-400/30 flex items-center justify-center text-amber-300 shrink-0 overflow-hidden font-bold text-xs">
+                <i data-lucide="calculator" class="w-5 h-5"></i>
+              </div>
+              <div class="min-w-0">
+                <h2 class="text-base font-semibold text-white truncate">Custom Agent Rekap Keuangan</h2>
+                <p id="fin-agent-subtitle" class="text-xs text-stone-400 truncate">Pilih atau buat Custom Agent khusus untuk menganalisa &amp; merekap buku kas Anda.</p>
+              </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 shrink-0">
+              <select id="fin-agent-select" onchange="setFinanceAgent(this.value)" class="bg-black/45 border border-white/15 rounded-full px-3.5 py-2 text-xs text-white focus:outline-none focus:border-amber-400/60 max-w-[220px]">
+                <option value="">-- Pilih Agent Keuangan --</option>
+              </select>
+              <button type="button" onclick="createPresetFinanceAgent()" class="px-3.5 py-2 rounded-full bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/35 text-xs font-semibold text-amber-200 transition inline-flex items-center gap-1.5 whitespace-nowrap">
+                <i data-lucide="plus" class="w-3.5 h-3.5"></i> Buat Agent Rekap
+              </button>
+            </div>
+          </div>
+
+          <!-- Tombol Rekap Cepat 1-Klik -->
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" onclick="runFinanceAgentQuick('Rekap transaksi hari ini: total pemasukan, total pengeluaran, saldo bersih, dan daftar transaksi hari ini.')" class="px-3 py-1.5 rounded-full glass-pill hover:bg-white/15 text-[11px] text-emerald-200 transition inline-flex items-center gap-1.5">
+              <i data-lucide="calendar-check" class="w-3.5 h-3.5"></i> Rekap Hari Ini
+            </button>
+            <button type="button" onclick="runFinanceAgentQuick('Buat rekap lengkap bulan ini: omzet, total beban, laba bersih, margin, dan kesimpulan kondisi kas.')" class="px-3 py-1.5 rounded-full glass-pill hover:bg-white/15 text-[11px] text-sky-200 transition inline-flex items-center gap-1.5">
+              <i data-lucide="bar-chart-3" class="w-3.5 h-3.5"></i> Rekap Bulan Ini
+            </button>
+            <button type="button" onclick="runFinanceAgentQuick('Analisa Laba Rugi, hitung estimasi PPh Final UMKM 0.5%, dan beri saran efisiensi biaya.')" class="px-3 py-1.5 rounded-full glass-pill hover:bg-white/15 text-[11px] text-amber-200 transition inline-flex items-center gap-1.5">
+              <i data-lucide="percent" class="w-3.5 h-3.5"></i> Analisa Laba &amp; Pajak
+            </button>
+            <button type="button" onclick="runFinanceAgentQuick('Cari pos pengeluaran terbesar dari buku kas dan berikan rekomendasi penghematan praktis.')" class="px-3 py-1.5 rounded-full glass-pill hover:bg-white/15 text-[11px] text-rose-200 transition inline-flex items-center gap-1.5">
+              <i data-lucide="trending-down" class="w-3.5 h-3.5"></i> Cek Boros Terbesar
+            </button>
+          </div>
+
+          <!-- Input Tanya / Instruksi Rekap -->
+          <form onsubmit="handleFinanceAgentSubmit(event)" class="flex items-center gap-2">
+            <input id="fin-agent-input" type="text" placeholder="Tulis permintaan rekap atau tanya ke agent keuangan (mis: Buat laporan WA omzet minggu ini)..." class="flex-1 min-w-0 bg-black/40 border border-white/15 rounded-full px-4 py-2.5 text-xs text-white placeholder-stone-500 focus:outline-none focus:border-amber-400/60" />
+            <button type="submit" id="fin-agent-submit-btn" class="px-4 py-2.5 rounded-full bg-amber-500 hover:bg-amber-400 text-stone-950 font-semibold text-xs transition inline-flex items-center gap-1.5 shrink-0 shadow-lg">
+              <i data-lucide="sparkles" class="w-3.5 h-3.5"></i> Proses Rekap
+            </button>
+          </form>
+
+          <!-- Output Rekap Agent -->
+          <div id="fin-agent-output-wrap" class="hidden rounded-2xl bg-black/35 border border-amber-400/25 p-4 space-y-2.5">
+            <div class="flex items-center justify-between gap-2 pb-2 border-b border-white/10">
+              <span id="fin-agent-output-title" class="text-xs font-semibold text-amber-300">Hasil Rekap Keuangan</span>
+              <div class="flex items-center gap-1.5">
+                <button type="button" onclick="copyFinanceAgentOutput()" class="px-2.5 py-1 rounded-full glass-pill hover:bg-white/15 text-[10px] text-stone-200 inline-flex items-center gap-1">
+                  <i data-lucide="copy" class="w-3 h-3"></i> Salin
+                </button>
+                <button type="button" onclick="exportFinanceAgentOutput()" class="px-2.5 py-1 rounded-full glass-pill hover:bg-white/15 text-[10px] text-stone-200 inline-flex items-center gap-1">
+                  <i data-lucide="download" class="w-3 h-3"></i> Export .TXT
+                </button>
+              </div>
+            </div>
+            <div id="fin-agent-output-text" class="text-xs text-stone-100 leading-relaxed whitespace-pre-line"></div>
+          </div>
+        </div>
+
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
           <!-- Form Tambah Transaksi Cepat -->
           <div class="lg:col-span-4 glass-card rounded-3xl p-5">
@@ -3469,6 +3532,7 @@
       waAutoReplyAgent: true,
       waServerAutoReply247: true,
       waShowAiFooter: true,
+      financeAgentId: '',
       waNotifSoundEnabled: true,
       waNotifSoundPreset: 'chime',
       waNotifCustomSound: '',
@@ -4092,6 +4156,7 @@
       renderWaNotifBell();
       renderCalendarSection();
       renderProfilePage();
+      if (typeof renderFinanceAgentPanel === 'function') renderFinanceAgentPanel();
       safeRefreshIcons();
     }
 
@@ -8291,6 +8356,206 @@ Balas pesan terbaru dari OWNER (${profile.ownerName}) sebagai asisten internal "
       }
     }
 
+    // --- CUSTOM AGENT REKAP KEUANGAN (TAB KEUANGAN) ---
+    let lastFinanceAgentOutput = '';
+
+    function getFinanceAgent() {
+      if (settings.financeAgentId) {
+        const found = customAgents.find(a => String(a.id) === String(settings.financeAgentId));
+        if (found) return found;
+      }
+      const byCategory = customAgents.find(a => /keuangan|akuntan|pajak|finance|rekap/i.test(`${a.category || ''} ${a.name || ''} ${a.role || ''}`));
+      return byCategory || null;
+    }
+
+    function setFinanceAgent(agentId) {
+      settings.financeAgentId = agentId || '';
+      saveState();
+      renderFinanceAgentPanel();
+      const ag = getFinanceAgent();
+      if (ag) showToast(`Agent Rekap Keuangan terhubung ke "${ag.name}"!`, 'success');
+    }
+
+    function createPresetFinanceAgent() {
+      const existing = customAgents.find(a => /rekap keuangan/i.test(a.name || ''));
+      if (existing) {
+        settings.financeAgentId = String(existing.id);
+        saveState();
+        renderAll();
+        showToast(`Agent "${existing.name}" sudah tersedia dan langsung dipilih!`, 'info');
+        return;
+      }
+      const newAgent = {
+        id: Date.now(),
+        name: 'Agent Rekap Keuangan',
+        category: 'Keuangan',
+        theme: 'amber',
+        accentColor: '#f59e0b',
+        photoUrl: '',
+        role: 'Akuntan & Analis Rekap Keuangan',
+        tone: 'Rapi, teliti, berbasis angka buku kas',
+        bio: 'Ahli merekap pemasukan, pengeluaran, laba bersih, estimasi PPh Final UMKM 0.5%, dan membuat ringkasan laporan keuangan siap kirim.',
+        apiProvider: 'auto',
+        apiModel: '',
+        knowledge: [
+          {
+            id: Date.now() + 1,
+            title: 'SOP Rekap Keuangan',
+            format: 'md',
+            content: '# SOP Rekap Keuangan\n- Selalu rinci Total Pemasukan, Total Pengeluaran, Laba Bersih, dan Margin (%).\n- Hitung estimasi PPh Final UMKM 0.5% dari omzet bruto.\n- Tampilkan daftar transaksi terbaru dan pos pengeluaran terbesar secara ringkas.',
+            updatedAt: new Date().toLocaleDateString('id-ID'),
+            _expanded: true,
+          },
+        ],
+        desc: 'Custom AI Agent khusus rekap buku kas & analisa laba rugi.',
+        active: true,
+        fields: [],
+        prompt: 'Kamu adalah Agent Rekap Keuangan (Akuntan & Analis Rekap Keuangan). Rekap data transaksi buku kas dengan akurat, rapi, dan jelas.',
+      };
+      customAgents.unshift(newAgent);
+      settings.financeAgentId = String(newAgent.id);
+      saveState();
+      renderAll();
+      showToast('Agent "Agent Rekap Keuangan" berhasil dibuat & siap dipakai! Bisa diedit kapan saja di tab Custom Agent.', 'success');
+    }
+
+    function renderFinanceAgentPanel() {
+      const sel = document.getElementById('fin-agent-select');
+      const avatarEl = document.getElementById('fin-agent-avatar');
+      const subEl = document.getElementById('fin-agent-subtitle');
+      if (!sel) return;
+
+      const activeAg = getFinanceAgent();
+      const selectedId = activeAg ? String(activeAg.id) : '';
+      const opts = [`<option value="">-- Default (AI Akuntan Umum) --</option>`]
+        .concat(customAgents.map(a => `<option value="${a.id}" ${String(a.id) === selectedId ? 'selected' : ''}>${escapeHtml(a.name)} (${escapeHtml(a.category || 'Universal')})</option>`));
+      sel.innerHTML = opts.join('');
+
+      if (activeAg) {
+        if (avatarEl) applyAgentAvatar(avatarEl, activeAg);
+        if (subEl) subEl.textContent = `${activeAg.name} • ${activeAg.role || activeAg.category || 'Keuangan'} (${(activeAg.knowledge || []).length} KB)`;
+      } else {
+        if (avatarEl) {
+          avatarEl.className = 'w-10 h-10 rounded-2xl bg-amber-500/20 border border-amber-400/30 flex items-center justify-center text-amber-300 shrink-0 overflow-hidden font-bold text-xs';
+          avatarEl.innerHTML = '<i data-lucide="calculator" class="w-5 h-5"></i>';
+        }
+        if (subEl) subEl.textContent = 'Pilih agent atau klik "Buat Agent Rekap" untuk membuat Custom Agent khusus keuangan.';
+      }
+      safeRefreshIcons();
+    }
+
+    function buildFinanceRecapContext(agent) {
+      const { income, expense, profit, margin } = getFinancialSummary();
+      const todayIso = new Date().toISOString().slice(0, 10);
+      const monthPrefix = todayIso.slice(0, 7);
+      const todayTx = transactions.filter(t => t.date === todayIso);
+      const monthTx = transactions.filter(t => String(t.date || '').startsWith(monthPrefix));
+
+      const catTotals = {};
+      transactions.filter(t => t.type === 'pengeluaran').forEach(t => {
+        const k = t.category || 'Lainnya';
+        catTotals[k] = (catTotals[k] || 0) + Number(t.amount || 0);
+      });
+      const catLines = Object.entries(catTotals)
+        .sort((a, b) => b[1] - a[1])
+        .map(([k, v]) => `- ${k}: ${formatRupiah(v)}`)
+        .join('\n') || '- Belum ada pengeluaran';
+
+      const recentLines = transactions.slice(0, 25)
+        .map(t => `- [${t.date}] (${t.type === 'pemasukan' ? '+' : '-'}${formatRupiah(t.amount)}) ${t.category}: ${t.desc} [${t.source || 'Manual'}]`)
+        .join('\n') || '- Belum ada transaksi tercatat';
+
+      const kb = agent && Array.isArray(agent.knowledge) && agent.knowledge.length > 0
+        ? `\nKNOWLEDGE BASE AGENT:\n${agent.knowledge.map(k => `## ${k.title}\n${k.content || ''}`).join('\n\n').slice(0, 4000)}\n`
+        : '';
+
+      return `Kamu adalah "${agent?.name || 'Agent Rekap Keuangan'}" (${agent?.role || 'Akuntan & Analis Keuangan'}) milik "${profile.brandName || 'Whoof Agent'}".${agent?.bio ? `\nProfil: ${agent.bio}` : ''}${kb}
+DATA BUKU KAS REAL-TIME (${todayIso}):
+- Total Pemasukan Keseluruhan: ${formatRupiah(income)}
+- Total Pengeluaran Keseluruhan: ${formatRupiah(expense)}
+- Laba Bersih: ${formatRupiah(profit)} (Margin ${margin}%)
+- Estimasi PPh Final UMKM (0.5%): ${formatRupiah(Math.round(income * 0.005))}
+- Jumlah Transaksi Hari Ini (${todayIso}): ${todayTx.length} transaksi
+- Jumlah Transaksi Bulan Ini (${monthPrefix}): ${monthTx.length} transaksi
+
+DISTRIBUSI PENGELUARAN PER KATEGORI:
+${catLines}
+
+25 TRANSAKSI TERAKHIR:
+${recentLines}
+
+Jawab permintaan rekap owner secara terstruktur, akurat berbasis angka di atas, dan mudah dibaca.`;
+    }
+
+    function runFinanceAgentQuick(promptText) {
+      const inp = document.getElementById('fin-agent-input');
+      if (inp) inp.value = promptText;
+      handleFinanceAgentSubmit(new Event('submit'));
+    }
+
+    async function handleFinanceAgentSubmit(e) {
+      e.preventDefault();
+      const inp = document.getElementById('fin-agent-input');
+      const btn = document.getElementById('fin-agent-submit-btn');
+      const wrap = document.getElementById('fin-agent-output-wrap');
+      const titleEl = document.getElementById('fin-agent-output-title');
+      const outEl = document.getElementById('fin-agent-output-text');
+      const query = (inp?.value || '').trim();
+      if (!query) {
+        showToast('Tulis permintaan rekap terlebih dahulu.', 'info');
+        inp?.focus();
+        return;
+      }
+
+      const agent = getFinanceAgent();
+      const agentLabel = agent ? agent.name : 'Agent Rekap Keuangan';
+      if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i> Memproses...';
+        safeRefreshIcons();
+      }
+      if (wrap) wrap.classList.remove('hidden');
+      if (titleEl) titleEl.textContent = `Hasil Rekap — ${agentLabel}`;
+      if (outEl) outEl.textContent = '⏳ Sedang menghitung & menyusun rekap buku kas...';
+
+      let result = '';
+      if (hasAnyAiApiKey()) {
+        try {
+          const fullPrompt = `${buildFinanceRecapContext(agent)}\n\nPERMINTAAN OWNER:\n${query}`;
+          const res = await callAiProviderWithFailover(fullPrompt, agent, 0.3);
+          result = res.text || '';
+        } catch (err) {
+          result = `⚠️ API AI gagal (${err.message}). Berikut rekap lokal otomatis:\n\n${localAccountingParser('ringkasan laporan keuangan', false, agent)}`;
+        }
+      } else {
+        result = localAccountingParser('ringkasan laporan keuangan', false, agent);
+      }
+
+      lastFinanceAgentOutput = result;
+      if (outEl) outEl.textContent = result;
+      if (btn) {
+        btn.disabled = false;
+        btn.innerHTML = '<i data-lucide="sparkles" class="w-3.5 h-3.5"></i> Proses Rekap';
+        safeRefreshIcons();
+      }
+    }
+
+    async function copyFinanceAgentOutput() {
+      if (!lastFinanceAgentOutput) return;
+      try {
+        await navigator.clipboard.writeText(lastFinanceAgentOutput);
+        showToast('Hasil rekap keuangan disalin ke clipboard!', 'success');
+      } catch {
+        showToast('Gagal menyalin teks.', 'error');
+      }
+    }
+
+    function exportFinanceAgentOutput() {
+      if (!lastFinanceAgentOutput) return;
+      downloadTextFile(`rekap_keuangan_${new Date().toISOString().slice(0, 10)}.txt`, lastFinanceAgentOutput);
+      showToast('File rekap_keuangan.txt diunduh!', 'success');
+    }
+
     function saveWaFollowUpConfig() {
       const enEl = document.getElementById('wa-toggle-followup');
       const minEl = document.getElementById('wa-followup-minutes');
@@ -9369,15 +9634,36 @@ Balas pesan terbaru dari OWNER (${profile.ownerName}) sebagai asisten internal "
         `;
       }
 
-      const colorVal = ev.color || '#0ea5e9';
-      document.getElementById('cal-color').value = colorVal;
-      updateCalColorLabel(colorVal);
-      document.getElementById('cal-notes').value = ev.notes || '';
-      document.getElementById('cal-form-title').textContent = 'Edit Jadwal';
-      document.getElementById('cal-submit-btn').innerHTML = '<i data-lucide="check" class="w-3.5 h-3.5"></i> Simpan Perubahan';
-      document.getElementById('cal-cancel-edit-btn').classList.remove('hidden');
-      updateCalDurationPreview();
-      safeRefreshIcons();
+      // Render scheduled event blocks positioned by hour & duration
+      for (const ev of (dayEvents || [])) {
+        const [sh, sm] = String(ev.start || '09:00').split(':').map(Number);
+        const [eh, em] = String(ev.end || '10:00').split(':').map(Number);
+        const startMins = Math.max(startHour * 60, (sh || 0) * 60 + (sm || 0));
+        const endMins = Math.min((endHour + 1) * 60, Math.max(startMins + 30, (eh || 0) * 60 + (em || 0)));
+        const topPx = ((startMins - startHour * 60) / 60) * pxPerHour;
+        const heightPx = Math.max(30, ((endMins - startMins) / 60) * pxPerHour - 2);
+        const color = ev.color || '#0ea5e9';
+        const durMins = calcMinutesBetween(ev.start, ev.end);
+
+        html += `
+          <div onclick="editCalendarEvent(${ev.id})" class="absolute left-12 right-1 rounded-xl px-2.5 py-1.5 border cursor-pointer transition hover:brightness-110 flex items-start justify-between gap-2 overflow-hidden shadow-md" style="top:${topPx}px; height:${heightPx}px; background-color:${hexToRgba(color, 0.22)}; border-color:${hexToRgba(color, 0.6)};">
+            <div class="min-w-0 flex-1">
+              <p class="text-[11px] font-semibold text-white truncate leading-tight">${escapeHtml(ev.title || 'Agenda')}</p>
+              <p class="text-[9px] text-stone-200/85 truncate">${escapeHtml(ev.start || '')}–${escapeHtml(ev.end || '')}${durMins > 0 ? ` • ${formatMinutesShort(durMins)}` : ''}${ev.notes ? ` • ${escapeHtml(ev.notes)}` : ''}</p>
+            </div>
+            <div onclick="event.stopPropagation()" class="flex items-center gap-1 shrink-0">
+              <button type="button" onclick="openEventInGoogleCalendar(${ev.id})" class="w-5 h-5 rounded-full bg-black/30 hover:bg-black/50 flex items-center justify-center text-stone-200" title="Buka di Google Calendar">
+                <i data-lucide="external-link" class="w-2.5 h-2.5"></i>
+              </button>
+              <button type="button" onclick="deleteCalendarEvent(${ev.id})" class="w-5 h-5 rounded-full bg-black/30 hover:bg-rose-500/40 flex items-center justify-center text-stone-200 hover:text-rose-200" title="Hapus jadwal">
+                <i data-lucide="trash-2" class="w-2.5 h-2.5"></i>
+              </button>
+            </div>
+          </div>
+        `;
+      }
+
+      canvas.innerHTML = html;
     }
 
     function toGcalDateTime(isoDate, hhmm) {
