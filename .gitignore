@@ -1,6 +1,8 @@
 node_modules/
+dist/
 wa_auth/
 db_data/
+server.log
 agent_media_store.json
 radar_leads.json
 saved_wa_contacts.json

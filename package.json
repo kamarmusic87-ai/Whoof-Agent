@@ -2,7 +2,8 @@
   "name": "whoof-agent",
   "version": "2.6.0",
   "description": "Whoof Agent — Spatial Multi-Agent AI, WhatsApp Business Bridge, Kalender & Financial Dashboard",
-  "main": "server.js",
+  "author": "Whoof Agent",
+  "main": "electron-main.js",
   "repository": {
     "type": "git",
     "url": "https://github.com/kamarmusic87-ai/Whoof-Agent.git"
@@ -17,7 +18,6 @@
   "build": {
     "appId": "com.whoofagent.dashboard",
     "productName": "Whoof Agent",
-    "main": "electron-main.js",
     "publish": [
       {
         "provider": "github",
