@@ -13,19 +13,20 @@ let mainWindow = null;
 let tray = null;
 let isQuitting = false;
 
-// Ensure single instance
+// Ensure single instance — never boot server.js in a second instance!
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
   app.quit();
-} else {
-  app.on('second-instance', () => {
-    if (mainWindow) {
-      if (!mainWindow.isVisible()) mainWindow.show();
-      if (mainWindow.isMinimized()) mainWindow.restore();
-      mainWindow.focus();
-    }
-  });
+  process.exit(0);
 }
+
+app.on('second-instance', () => {
+  if (mainWindow) {
+    if (!mainWindow.isVisible()) mainWindow.show();
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.focus();
+  }
+});
 
 function setupAutoUpdater() {
   if (!autoUpdater || !app.isPackaged) return;
@@ -74,7 +75,7 @@ function createWindow() {
     },
   });
 
-  mainWindow.loadURL(`http://localhost:${PORT}`);
+  mainWindow.loadURL(`http://localhost:${activePort}`);
 
   // Hide to System Tray instead of quitting when clicking X so WhatsApp stays online!
   mainWindow.on('close', (e) => {
@@ -131,11 +132,21 @@ function createTray() {
   });
 }
 
-app.whenReady().then(() => {
+let activePort = Number(process.env.PORT || 3001);
+let serverReadyResolve = null;
+const serverReadyPromise = new Promise((resolve) => { serverReadyResolve = resolve; });
+
+app.whenReady().then(async () => {
+  if (!gotLock) return;
   // Boot local Express + SQLite + WhatsApp Bridge server inside Electron
-  require('./server.js');
+  const srv = require('./server.js');
+  if (srv && srv.readyPromise) {
+    try {
+      activePort = await srv.readyPromise;
+    } catch {}
+  }
   createTray();
-  setTimeout(createWindow, 900);
+  createWindow();
   setupAutoUpdater();
 });
 

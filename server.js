@@ -626,9 +626,15 @@ async function startWhatsAppBridge({ pairingPhone = null, onPairingCode = null, 
     sock.ev.on('contacts.update', recordSyncedWaContacts);
 
     sock.ev.on('messages.upsert', async ({ messages, type }) => {
-      if (mySeq !== connectionSeq || type !== 'notify') return;
+      if (mySeq !== connectionSeq) return;
+      if (type !== 'notify' && type !== 'append') return;
+      const nowSec = Math.floor(Date.now() / 1000);
       for (const msg of messages) {
         if (!msg.message || msg.key.fromMe) continue;
+        // For 'append' (offline/missed sync on startup), only process recent messages (last 24h) and avoid duplicates
+        const msgSec = Number(msg.messageTimestamp || 0);
+        if (type === 'append' && msgSec > 0 && (nowSec - msgSec) > 86400) continue;
+        if (incomingMessages.some((im) => im.id === msg.key.id)) continue;
         const jid = msg.key.remoteJid || '';
         // Skip WhatsApp Status / Story broadcasts, channels/newsletters, and non-user broadcasts
         if (!jid || jid === 'status@broadcast' || jid.endsWith('@broadcast') || jid.endsWith('@newsletter')) continue;
@@ -2476,26 +2482,51 @@ setInterval(async () => {
   } catch {}
 }, 60 * 1000);
 
-app.listen(PORT, () => {
-  const hostOwner = tenantDb.getHostOwnerDb();
-  console.log('');
-  console.log('====================================================');
-  console.log(`🚀 Whoof Agent berjalan di:`);
-  console.log(`   👉 Lokal PC Ini : http://localhost:${PORT}`);
-  console.log(`   🌐 Akses LAN IP : http://${tenantDb.hostInfo.primaryLanIp}:${PORT}`);
-  console.log(`   🗄️  DB SQLite    : db_data/ (Terisolasi otomatis per IP / PC)`);
-  console.log(`   💻 DB PC Ini    : db_data/${hostOwner.meta.dbFileName}`);
-  console.log(`   📱 Barcode WA   : http://localhost:${PORT}/wa-qr`);
-  console.log(`   📁 Folder WA    : ${AUTH_DIR}`);
-  console.log('====================================================');
-  console.log('');
-  if (hasRegisteredAuth()) {
-    console.log('🔐 Sesi WhatsApp tersimpan ditemukan. Menghubungkan otomatis...');
-    startWhatsAppBridge();
-  } else {
-    waState.status = 'idle';
-    waState.lastError = null;
-    console.log('⏸️  WhatsApp belum tertaut (mode standby — tidak membuat QR terus-menerus).');
-    console.log('   Buka Dashboard → Hubungkan WA atau http://localhost:' + PORT + '/wa-qr saat siap scan / pakai Kode Pairing 8 digit.');
-  }
-});
+let resolveServerReady;
+const serverReadyPromise = new Promise((resolve) => { resolveServerReady = resolve; });
+let activeHttpServer = null;
+
+function startHttpServerWithFallback(portToTry, maxTries = 10) {
+  const srv = app.listen(portToTry, () => {
+    activeHttpServer = srv;
+    const hostOwner = tenantDb.getHostOwnerDb();
+    console.log('');
+    console.log('====================================================');
+    console.log(`🚀 Whoof Agent berjalan di:`);
+    console.log(`   👉 Lokal PC Ini : http://localhost:${portToTry}`);
+    console.log(`   🌐 Akses LAN IP : http://${tenantDb.hostInfo.primaryLanIp}:${portToTry}`);
+    console.log(`   🗄️  DB SQLite    : db_data/ (Terisolasi otomatis per IP / PC)`);
+    console.log(`   💻 DB PC Ini    : db_data/${hostOwner.meta.dbFileName}`);
+    console.log(`   📱 Barcode WA   : http://localhost:${portToTry}/wa-qr`);
+    console.log(`   📁 Folder WA    : ${AUTH_DIR}`);
+    console.log('====================================================');
+    console.log('');
+    if (resolveServerReady) resolveServerReady(portToTry);
+    if (hasRegisteredAuth()) {
+      console.log('🔐 Sesi WhatsApp tersimpan ditemukan. Menghubungkan otomatis...');
+      startWhatsAppBridge();
+    } else {
+      waState.status = 'idle';
+      waState.lastError = null;
+      console.log('⏸️  WhatsApp belum tertaut (mode standby — tidak membuat QR terus-menerus).');
+      console.log('   Buka Dashboard → Hubungkan WA atau http://localhost:' + portToTry + '/wa-qr saat siap scan / pakai Kode Pairing 8 digit.');
+    }
+  });
+
+  srv.on('error', (err) => {
+    if (err && err.code === 'EADDRINUSE' && maxTries > 0) {
+      console.log(`⚠️ Port ${portToTry} sedang dipakai, mencoba port ${portToTry + 1}...`);
+      startHttpServerWithFallback(portToTry + 1, maxTries - 1);
+      return;
+    }
+    console.error('❌ Server HTTP error:', err);
+    if (resolveServerReady) resolveServerReady(portToTry);
+  });
+}
+
+startHttpServerWithFallback(Number(PORT) || 3001, 10);
+
+module.exports = {
+  readyPromise: serverReadyPromise,
+  getHttpServer: () => activeHttpServer,
+};

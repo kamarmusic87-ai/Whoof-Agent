@@ -3996,8 +3996,8 @@
       if (typeof kasirReceipts !== 'undefined') kasirReceipts = [];
     }
 
-    async function bootstrapFromSqliteDb() {
-      await hydrateLargeMediaFromIndexedDB();
+    async function bootstrapFromSqliteDb(attempt = 1) {
+      if (attempt === 1) await hydrateLargeMediaFromIndexedDB();
       try {
         const base = getWaBridgeBaseUrl();
         const res = await fetch(`${base}/api/db/bootstrap`, { cache: 'no-store' });
@@ -4040,12 +4040,16 @@
         if (typeof renderKasirku === 'function') renderKasirku();
         updateTenantDbUiIndicators();
       } catch {
+        if (attempt < 5 && location.protocol.startsWith('http')) {
+          setTimeout(() => bootstrapFromSqliteDb(attempt + 1), 1200);
+          return;
+        }
         // Offline / file:// fallback: keep browser state working seamlessly
         dbBootstrapReady = false;
         updateTenantDbUiIndicators();
       }
     }
-    setTimeout(() => { bootstrapFromSqliteDb(); }, 60);
+    setTimeout(() => { bootstrapFromSqliteDb(1); }, 60);
 
     // --- TOAST NOTIFICATION (Never use alert) ---
     function showToast(message, type = 'success') {

@@ -1,6 +1,6 @@
 {
   "name": "whoof-agent",
-  "version": "2.6.0",
+  "version": "2.6.1",
   "description": "Whoof Agent — Spatial Multi-Agent AI, WhatsApp Business Bridge, Kalender & Financial Dashboard",
   "author": "Whoof Agent",
   "main": "electron-main.js",
