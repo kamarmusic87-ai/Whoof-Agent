@@ -1,6 +1,6 @@
 {
   "name": "whoof-agent",
-  "version": "2.6.1",
+  "version": "2.6.2",
   "description": "Whoof Agent — Spatial Multi-Agent AI, WhatsApp Business Bridge, Kalender & Financial Dashboard",
   "author": "Whoof Agent",
   "main": "electron-main.js",
@@ -28,6 +28,14 @@
     "win": {
       "target": "nsis",
       "icon": "logo.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Whoof Agent"
     },
     "files": [
       "**/*",

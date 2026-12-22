@@ -1,9 +1,9 @@
 {
-  "version": "2.6.1",
+  "version": "2.6.2",
   "repo": "kamarmusic87-ai/Whoof-Agent",
   "releasesUrl": "https://github.com/kamarmusic87-ai/Whoof-Agent/releases/latest",
   "exeUrl": "https://github.com/kamarmusic87-ai/Whoof-Agent/releases/latest",
   "apkUrl": "https://github.com/kamarmusic87-ai/Whoof-Agent/releases/latest",
-  "notes": "Perbaikan crash EADDRINUSE saat buka ulang aplikasi, sinkronisasi chat tertunda (offline), dan retry SQLite saat booting.",
+  "notes": "Windows Installer Wizard (pilih folder & shortcut Desktop), perbaikan EADDRINUSE, dan sinkronisasi chat tertunda.",
   "updatedAt": "2026-12-22"
 }
