@@ -152,12 +152,58 @@ function hasAuthCreds() {
   }
 }
 
+function isCredsObjectRegistered(creds) {
+  return Boolean(creds && (creds.registered === true || (creds.me && creds.me.id)));
+}
+
+function restoreAuthCredsFromBackup() {
+  try {
+    const credsPath = path.join(AUTH_DIR, 'creds.json');
+    const bakPath = path.join(AUTH_DIR, 'creds.json.bak');
+    if (!fs.existsSync(bakPath)) return false;
+    const rawBak = fs.readFileSync(bakPath, 'utf8');
+    const parsedBak = JSON.parse(rawBak);
+    if (!parsedBak || typeof parsedBak !== 'object') return false;
+    const tmpPath = `${credsPath}.restore.tmp`;
+    fs.writeFileSync(tmpPath, rawBak, 'utf8');
+    fs.renameSync(tmpPath, credsPath);
+    console.log('🛡️  creds.json dipulihkan otomatis dari creds.json.bak — sesi WhatsApp tetap aman!');
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function backupAuthCreds() {
+  try {
+    const credsPath = path.join(AUTH_DIR, 'creds.json');
+    const bakPath = path.join(AUTH_DIR, 'creds.json.bak');
+    if (!fs.existsSync(credsPath)) return;
+    const raw = fs.readFileSync(credsPath, 'utf8');
+    const parsed = JSON.parse(raw);
+    if (!isCredsObjectRegistered(parsed)) return;
+    const tmpPath = `${bakPath}.tmp`;
+    fs.writeFileSync(tmpPath, raw, 'utf8');
+    fs.renameSync(tmpPath, bakPath);
+  } catch {}
+}
+
 function hasRegisteredAuth() {
   try {
     const credsPath = path.join(AUTH_DIR, 'creds.json');
-    if (!fs.existsSync(credsPath)) return false;
-    const creds = JSON.parse(fs.readFileSync(credsPath, 'utf8'));
-    return Boolean(creds && (creds.registered === true || (creds.me && creds.me.id)));
+    if (!fs.existsSync(credsPath)) {
+      if (!restoreAuthCredsFromBackup()) return false;
+    }
+    try {
+      const creds = JSON.parse(fs.readFileSync(credsPath, 'utf8'));
+      if (isCredsObjectRegistered(creds)) return true;
+    } catch {
+      if (restoreAuthCredsFromBackup()) {
+        const creds = JSON.parse(fs.readFileSync(credsPath, 'utf8'));
+        return isCredsObjectRegistered(creds);
+      }
+    }
+    return false;
   } catch {
     return false;
   }
@@ -166,9 +212,22 @@ function hasRegisteredAuth() {
 function isStaleUnregisteredAuth() {
   try {
     const credsPath = path.join(AUTH_DIR, 'creds.json');
-    if (!fs.existsSync(credsPath)) return false;
-    const raw = fs.readFileSync(credsPath, 'utf8');
-    const creds = JSON.parse(raw);
+    if (!fs.existsSync(credsPath)) {
+      if (!restoreAuthCredsFromBackup()) return false;
+    }
+    let creds = null;
+    try {
+      const raw = fs.readFileSync(credsPath, 'utf8');
+      creds = JSON.parse(raw);
+    } catch {
+      if (restoreAuthCredsFromBackup()) {
+        const raw = fs.readFileSync(credsPath, 'utf8');
+        creds = JSON.parse(raw);
+      } else {
+        // Corrupt creds.json with no valid backup
+        return true;
+      }
+    }
     // Only treat as incomplete if never registered AND no user identity (me.id) was saved
     if (creds && creds.registered === false && !(creds.me && creds.me.id)) {
       return true;
@@ -429,13 +488,18 @@ async function startWhatsAppBridge({ pairingPhone = null, onPairingCode = null, 
     });
     waSock = sock;
 
-    sock.ev.on('creds.update', async () => {
+    let credsSaveChain = Promise.resolve();
+    sock.ev.on('creds.update', () => {
       if (mySeq !== connectionSeq) return;
-      try {
-        await saveCreds();
-      } catch (err) {
-        console.log('⚠️ Gagal simpan kredensial WA:', err.message);
-      }
+      credsSaveChain = credsSaveChain.then(async () => {
+        if (mySeq !== connectionSeq) return;
+        try {
+          await saveCreds();
+          backupAuthCreds();
+        } catch (err) {
+          console.log('⚠️ Gagal simpan kredensial WA:', err.message);
+        }
+      });
     });
 
     sock.ev.on('connection.update', async (update) => {
@@ -1059,6 +1123,248 @@ app.get('/api/health', (req, res) => {
   res.json({ ok: true, version: getLocalAppVersion(), waStatus: waState.status, authDir: AUTH_DIR });
 });
 
+// --- SUBSCRIPTION & LICENSE GATE ENGINE ---
+// Nanti saat website lapak online, isi LICENSE_SERVER_URL ke API website Anda (mis: https://whoofagent.com/api/license/verify)
+const LICENSE_SERVER_URL = process.env.WHOOF_LICENSE_URL || '';
+const LICENSE_STORE_URL = process.env.WHOOF_STORE_URL || 'https://wa.me/6282321866113?text=Halo%20Admin%2C%20saya%20ingin%20berlangganan%20lisensi%20Whoof%20Agent';
+const LICENSE_SIGNING_SECRET = 'WHOOF_AGENT_PRO_SECRET_2026_KMR87';
+
+function getCurrentMachineId() {
+  return tenantDb.hostInfo.machineTenantId;
+}
+
+function verifySignedLicenseKey(rawKey, rawEmail) {
+  const key = String(rawKey || '').trim().toUpperCase();
+  const email = String(rawEmail || '').trim().toLowerCase();
+  if (!email || !email.includes('@')) {
+    return { valid: false, reason: 'Masukkan alamat email yang valid.' };
+  }
+  const parts = key.split('-');
+  if (parts.length !== 4 || parts[0] !== 'WHOOF') {
+    return { valid: false, reason: 'Format Kode Lisensi tidak valid (harus diawali WHOOF-...).' };
+  }
+  const [, plan, expB36, sig] = parts;
+  if (!['TRIAL', 'STARTER', 'PRO', 'AGENCY', 'VIP'].includes(plan)) {
+    return { valid: false, reason: 'Paket lisensi tidak dikenali.' };
+  }
+  const expSec = parseInt(expB36, 36);
+  if (Number.isNaN(expSec) || expSec < 0) {
+    return { valid: false, reason: 'Tanggal kedaluwarsa lisensi tidak valid.' };
+  }
+  const expectedSig = crypto
+    .createHmac('sha256', LICENSE_SIGNING_SECRET)
+    .update(`${email}|${plan}|${expB36}`)
+    .digest('hex')
+    .slice(0, 10)
+    .toUpperCase();
+
+  if (sig !== expectedSig) {
+    return { valid: false, reason: 'Kode Lisensi tidak cocok dengan Email ini.' };
+  }
+
+  const expiresAt = expSec === 0 ? null : expSec * 1000;
+  if (expiresAt && Date.now() > expiresAt) {
+    return {
+      valid: false,
+      expired: true,
+      plan,
+      expiresAt,
+      reason: `Masa aktif paket ${plan} sudah berakhir pada ${new Date(expiresAt).toLocaleDateString('id-ID')}. Silakan perpanjang langganan.`,
+    };
+  }
+
+  return { valid: true, expired: false, plan, expiresAt, email, licenseKey: key };
+}
+
+function readStoredLicense() {
+  try {
+    const { db } = tenantDb.getHostOwnerDb();
+    const row = db.prepare(`SELECT value FROM tenant_meta WHERE key = 'license_record'`).get();
+    if (!row || !row.value) return null;
+    return JSON.parse(row.value);
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredLicense(record) {
+  const { db } = tenantDb.getHostOwnerDb();
+  const now = Date.now();
+  if (!record) {
+    db.prepare(`DELETE FROM tenant_meta WHERE key = 'license_record'`).run();
+    return;
+  }
+  db.prepare(`
+    INSERT INTO tenant_meta (key, value, updated_at)
+    VALUES ('license_record', ?, ?)
+    ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
+  `).run(JSON.stringify(record), now);
+}
+
+async function evaluateCurrentLicense({ refreshOnline = false } = {}) {
+  const stored = readStoredLicense();
+  const machineId = getCurrentMachineId();
+  if (!stored || !stored.licenseKey || !stored.email) {
+    return {
+      active: false,
+      status: 'unlicensed',
+      machineId,
+      storeUrl: LICENSE_STORE_URL,
+      reason: 'Aplikasi belum diaktivasi. Masukkan Email & Kode Lisensi Anda.',
+    };
+  }
+
+  if (stored.machineId && stored.machineId !== machineId) {
+    return {
+      active: false,
+      status: 'machine_mismatch',
+      machineId,
+      storeUrl: LICENSE_STORE_URL,
+      reason: 'Lisensi ini terdaftar di perangkat lain. Hubungi admin untuk reset perangkat.',
+    };
+  }
+
+  // Optional online check against storefront website when LICENSE_SERVER_URL is configured
+  if (LICENSE_SERVER_URL && refreshOnline) {
+    try {
+      const resp = await fetch(LICENSE_SERVER_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: stored.email,
+          licenseKey: stored.licenseKey,
+          machineId,
+          appVersion: getLocalAppVersion(),
+        }),
+      });
+      if (resp.ok) {
+        const remote = await resp.json();
+        if (!remote.valid) {
+          return {
+            active: false,
+            status: remote.expired ? 'expired' : 'invalid',
+            email: stored.email,
+            plan: remote.plan || stored.plan,
+            expiresAt: remote.expiresAt || stored.expiresAt,
+            machineId,
+            storeUrl: LICENSE_STORE_URL,
+            reason: remote.reason || 'Lisensi tidak aktif atau masa berlangganan habis.',
+          };
+        }
+        const updated = {
+          ...stored,
+          plan: remote.plan || stored.plan,
+          expiresAt: remote.expiresAt ?? stored.expiresAt,
+          lastVerifiedAt: Date.now(),
+        };
+        writeStoredLicense(updated);
+        const daysLeft = updated.expiresAt ? Math.max(0, Math.ceil((updated.expiresAt - Date.now()) / 86400000)) : null;
+        return { active: true, status: 'active', ...updated, daysLeft, machineId, storeUrl: LICENSE_STORE_URL };
+      }
+    } catch {}
+  }
+
+  const localCheck = verifySignedLicenseKey(stored.licenseKey, stored.email);
+  if (!localCheck.valid) {
+    return {
+      active: false,
+      status: localCheck.expired ? 'expired' : 'invalid',
+      email: stored.email,
+      plan: localCheck.plan || stored.plan,
+      expiresAt: localCheck.expiresAt || stored.expiresAt,
+      machineId,
+      storeUrl: LICENSE_STORE_URL,
+      reason: localCheck.reason,
+    };
+  }
+
+  const daysLeft = localCheck.expiresAt ? Math.max(0, Math.ceil((localCheck.expiresAt - Date.now()) / 86400000)) : null;
+  return {
+    active: true,
+    status: 'active',
+    email: stored.email,
+    plan: localCheck.plan,
+    expiresAt: localCheck.expiresAt,
+    daysLeft,
+    activatedAt: stored.activatedAt,
+    machineId,
+    storeUrl: LICENSE_STORE_URL,
+  };
+}
+
+app.get('/api/license/status', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const status = await evaluateCurrentLicense({ refreshOnline: req.query.online === '1' });
+  res.json({ ok: true, ...status });
+});
+
+app.post('/api/license/activate', async (req, res) => {
+  const email = String(req.body?.email || '').trim().toLowerCase();
+  const licenseKey = String(req.body?.licenseKey || '').trim().toUpperCase();
+  const machineId = getCurrentMachineId();
+
+  if (!email || !email.includes('@')) {
+    return res.status(400).json({ ok: false, error: 'Masukkan alamat email yang valid.' });
+  }
+  if (!licenseKey) {
+    return res.status(400).json({ ok: false, error: 'Masukkan Kode Lisensi Anda.' });
+  }
+
+  // Try online storefront verification first if configured
+  if (LICENSE_SERVER_URL) {
+    try {
+      const resp = await fetch(LICENSE_SERVER_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, licenseKey, machineId, appVersion: getLocalAppVersion() }),
+      });
+      const remote = await resp.json().catch(() => ({}));
+      if (resp.ok && remote.valid) {
+        const record = {
+          email,
+          licenseKey,
+          plan: remote.plan || 'PRO',
+          expiresAt: remote.expiresAt || null,
+          machineId,
+          activatedAt: Date.now(),
+          lastVerifiedAt: Date.now(),
+        };
+        writeStoredLicense(record);
+        const status = await evaluateCurrentLicense({ refreshOnline: false });
+        return res.json({ ok: true, ...status });
+      }
+      if (resp.status >= 400 && remote.reason) {
+        return res.status(403).json({ ok: false, error: remote.reason });
+      }
+    } catch {}
+  }
+
+  // Offline / Signed HMAC License Key Verification
+  const check = verifySignedLicenseKey(licenseKey, email);
+  if (!check.valid) {
+    return res.status(403).json({ ok: false, error: check.reason });
+  }
+
+  const record = {
+    email,
+    licenseKey: check.licenseKey,
+    plan: check.plan,
+    expiresAt: check.expiresAt,
+    machineId,
+    activatedAt: Date.now(),
+    lastVerifiedAt: Date.now(),
+  };
+  writeStoredLicense(record);
+  const status = await evaluateCurrentLicense({ refreshOnline: false });
+  console.log(`🔑 Lisensi ${check.plan} diaktifkan untuk ${email} (${machineId})`);
+  res.json({ ok: true, ...status });
+});
+
+app.post('/api/license/deactivate', (req, res) => {
+  writeStoredLicense(null);
+  res.json({ ok: true, active: false, status: 'unlicensed', machineId: getCurrentMachineId() });
+});
+
 app.get('/api/app/check-update', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   const localVersion = getLocalAppVersion();
@@ -1127,7 +1433,18 @@ app.post('/api/app/apply-web-update', async (req, res) => {
       error: 'Aplikasi berjalan dalam paket .exe. Gunakan auto-updater atau unduh installer terbaru dari GitHub Releases.',
     });
   }
-  const filesToSync = ['DASBORD AKUNTAN.html', 'server.js', 'db.js', 'electron-main.js', 'package.json', 'version.json'];
+  const filesToSync = [
+    'DASBORD AKUNTAN.html',
+    'js/app-core.js',
+    'js/app-agents-wa.js',
+    'js/app-calendar-theme.js',
+    'js/app-kasir-leads.js',
+    'server.js',
+    'db.js',
+    'electron-main.js',
+    'package.json',
+    'version.json',
+  ];
   try {
     const updated = [];
     for (const fname of filesToSync) {
@@ -2526,7 +2843,48 @@ function startHttpServerWithFallback(portToTry, maxTries = 10) {
 
 startHttpServerWithFallback(Number(PORT) || 3001, 10);
 
+let isServerShuttingDown = false;
+function shutdownServer() {
+  if (isServerShuttingDown) return;
+  isServerShuttingDown = true;
+  isManualDisconnect = true;
+  if (waReconnectTimer) {
+    clearTimeout(waReconnectTimer);
+    waReconnectTimer = null;
+  }
+  try {
+    backupAuthCreds();
+  } catch {}
+  try {
+    if (waSock) {
+      detachAndCloseSocket(waSock);
+      waSock = null;
+    }
+  } catch {}
+  try {
+    if (activeHttpServer) {
+      activeHttpServer.close();
+      activeHttpServer = null;
+    }
+  } catch {}
+  try {
+    if (tenantDb && typeof tenantDb.closeAllDbs === 'function') {
+      tenantDb.closeAllDbs();
+    }
+  } catch {}
+}
+
+if (require.main === module) {
+  const handleSignal = () => {
+    shutdownServer();
+    process.exit(0);
+  };
+  process.on('SIGINT', handleSignal);
+  process.on('SIGTERM', handleSignal);
+}
+
 module.exports = {
   readyPromise: serverReadyPromise,
   getHttpServer: () => activeHttpServer,
+  shutdownServer,
 };

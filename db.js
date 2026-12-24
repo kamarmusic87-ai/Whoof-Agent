@@ -745,6 +745,20 @@ function createTenantDbManager({ baseDir }) {
     return Array.from(dbCache.values());
   }
 
+  function closeAllDbs() {
+    for (const [key, entry] of dbCache.entries()) {
+      try {
+        if (entry?.db) {
+          try {
+            entry.db.exec('PRAGMA wal_checkpoint(TRUNCATE);');
+          } catch {}
+          entry.db.close();
+        }
+      } catch {}
+      dbCache.delete(key);
+    }
+  }
+
   return {
     dbDir,
     hostInfo: HOST_INFO,
@@ -761,6 +775,7 @@ function createTenantDbManager({ baseDir }) {
     saveTenantRadarData: saveTenantRadarDataInternal,
     getTenantStats,
     listLoadedTenants,
+    closeAllDbs,
   };
 }
 

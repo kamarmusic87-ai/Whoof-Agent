@@ -133,6 +133,7 @@ function createTray() {
 }
 
 let activePort = Number(process.env.PORT || 3001);
+let serverModule = null;
 let serverReadyResolve = null;
 const serverReadyPromise = new Promise((resolve) => { serverReadyResolve = resolve; });
 
@@ -140,6 +141,7 @@ app.whenReady().then(async () => {
   if (!gotLock) return;
   // Boot local Express + SQLite + WhatsApp Bridge server inside Electron
   const srv = require('./server.js');
+  serverModule = srv;
   if (srv && srv.readyPromise) {
     try {
       activePort = await srv.readyPromise;
@@ -152,6 +154,11 @@ app.whenReady().then(async () => {
 
 app.on('before-quit', () => {
   isQuitting = true;
+  try {
+    if (serverModule && typeof serverModule.shutdownServer === 'function') {
+      serverModule.shutdownServer();
+    }
+  } catch {}
 });
 
 app.on('window-all-closed', (e) => {
