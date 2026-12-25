@@ -1428,7 +1428,7 @@
         handle,
         photoUrl: pendingProfilePhoto,
       };
-      saveState();
+      saveState(false, true);
       renderAll();
       closeProfileModal();
       showToast(`Profil & brand "${brandName}" (Owner: ${ownerName}) berhasil disimpan!`, 'success');
@@ -1449,7 +1449,7 @@
         ownerName,
         handle,
       };
-      saveState();
+      saveState(false, true);
       renderAll();
       showToast(`Identitas "${brandName}" (Owner: ${ownerName}) berhasil disimpan!`, 'success');
     }
@@ -1468,7 +1468,7 @@
       const reader = new FileReader();
       reader.onload = function(evt) {
         profile.photoUrl = String(evt.target.result || '');
-        saveState();
+        saveState(false, true);
         renderAll();
         showToast('Foto profil owner/brand diperbarui!', 'success');
       };
@@ -1479,7 +1479,7 @@
     function resetProfileDefault() {
       profile = { ...DEFAULT_PROFILE };
       pendingProfilePhoto = '';
-      saveState();
+      saveState(false, true);
       openProfileModal();
       renderAll();
       showToast('Profil & brand dikembalikan ke default.', 'info');
@@ -1782,7 +1782,7 @@ Balas pesan terbaru dari OWNER (${profile.ownerName}) sebagai asisten internal "
       });
       if (agentChats[key].length > 50) agentChats[key] = agentChats[key].slice(-50);
 
-      saveState();
+      saveState(false, true);
       await streamBubbleTypewriter(container, agent.name, replyText, replyTime, 'overview');
       renderOverviewAgentHub();
     }
@@ -2142,9 +2142,9 @@ Balas pesan terbaru dari OWNER (${profile.ownerName}) sebagai asisten internal "
         });
         if (titleInput) titleInput.value = '';
         if (kwInput) kwInput.value = '';
-        saveState();
+        saveState(false, true);
         renderAgentMediaList();
-        if (isAgentMediaAutoSyncEnabled()) saveAgentMediaToServer(true);
+        saveAgentMediaToServer(true);
         showToast(`Foto "${title}" ditambahkan! Otomatis dikirim saat client menyebut: ${keywords}`, 'success');
       };
       reader.readAsDataURL(file);

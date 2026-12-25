@@ -394,8 +394,19 @@
       }
     }
 
+    let dbSyncInFlight = false;
+    let dbSyncQueued = false;
+
     async function syncToSqliteNow() {
-      if (!dbBootstrapReady) return false;
+      if (!dbBootstrapReady) {
+        dbHasPendingChanges = true;
+        return false;
+      }
+      if (dbSyncInFlight) {
+        dbSyncQueued = true;
+        return true;
+      }
+      dbSyncInFlight = true;
       try {
         const base = getWaBridgeBaseUrl();
         const bodyJson = JSON.stringify(buildFullSqliteSyncPayload());
@@ -417,6 +428,12 @@
         }
       } catch {
         dbHasPendingChanges = true;
+      } finally {
+        dbSyncInFlight = false;
+        if (dbSyncQueued) {
+          dbSyncQueued = false;
+          setTimeout(() => { syncToSqliteNow(); }, 50);
+        }
       }
       return false;
     }
@@ -1476,10 +1493,10 @@
         client.lastTime = replyTime;
         moveWaClientToTop(client, replyTs);
         waMessages.push({ id: Date.now() + 1, sender: 'ai', text: `[${replyAgentName}] ${replyText}`, time: replyTime });
-        saveState();
+        saveState(false, true);
         await streamBubbleTypewriter(container, replyAgentName, replyText, replyTime, 'wa');
       } else {
-        saveState();
+        saveState(false, true);
       }
       renderAll();
     }

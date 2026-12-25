@@ -5,7 +5,7 @@
         editingAgentMediaId = null;
       }
       agent.mediaAssets = (agent.mediaAssets || []).filter(m => String(m.id) !== String(mediaId));
-      saveState();
+      saveState(false, true);
       renderAgentMediaList();
       if (isAgentMediaAutoSyncEnabled()) saveAgentMediaToServer(true);
       showToast('Foto pricelist dihapus.', 'info');
@@ -62,7 +62,7 @@
       item.title = nextTitle;
       item.keywords = nextKeywords;
       editingAgentMediaId = null;
-      saveState();
+      saveState(false, true);
       renderAgentMediaList();
       if (isAgentMediaAutoSyncEnabled()) saveAgentMediaToServer(true);
       showToast(`Judul & kata kunci "${nextTitle}" berhasil diperbarui!`, 'success');

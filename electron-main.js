@@ -152,8 +152,32 @@ app.whenReady().then(async () => {
   setupAutoUpdater();
 });
 
-app.on('before-quit', () => {
+let didFlushBeforeQuit = false;
+
+app.on('before-quit', async (e) => {
   isQuitting = true;
+  if (!didFlushBeforeQuit) {
+    didFlushBeforeQuit = true;
+    e.preventDefault();
+    try {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        await Promise.race([
+          mainWindow.webContents.executeJavaScript(
+            '(async () => { try { if (typeof syncToSqliteNow === "function") await syncToSqliteNow(); } catch {} })()',
+            true
+          ),
+          new Promise((resolve) => setTimeout(resolve, 1800)),
+        ]);
+      }
+    } catch {}
+    try {
+      if (serverModule && typeof serverModule.shutdownServer === 'function') {
+        serverModule.shutdownServer();
+      }
+    } catch {}
+    app.quit();
+    return;
+  }
   try {
     if (serverModule && typeof serverModule.shutdownServer === 'function') {
       serverModule.shutdownServer();

@@ -2881,6 +2881,8 @@ if (require.main === module) {
   };
   process.on('SIGINT', handleSignal);
   process.on('SIGTERM', handleSignal);
+  process.on('SIGHUP', handleSignal);
+  process.on('SIGBREAK', handleSignal);
 }
 
 module.exports = {

@@ -1425,11 +1425,11 @@
             amount: paidAmount,
             source: 'WA Closing AI',
           });
-          saveState();
+          saveState(false, true);
           if (typeof renderProfileFinanceSummary === 'function') renderProfileFinanceSummary();
         }
 
-        saveKasirState();
+        saveKasirState(false, true);
         if (typeof renderKasirku === 'function') renderKasirku();
         return receipt;
       } catch (err) {
@@ -1457,8 +1457,8 @@
           source: 'Kasirku',
         });
       }
-      saveKasirState();
-      saveState();
+      saveKasirState(false, true);
+      saveState(false, true);
       clearKasirCart();
       renderAll();
       renderKasirku();
@@ -1481,8 +1481,8 @@
         amount: payNow,
         source: 'Kasirku',
       });
-      saveKasirState();
-      saveState();
+      saveKasirState(false, true);
+      saveState(false, true);
       renderAll();
       renderKasirku();
       showToast(`Nota ${r.invoiceNo} dilunasi (${formatRupiah(payNow)})!`, 'success');
@@ -1491,7 +1491,7 @@
     function deleteKasirReceipt(id) {
       if (!confirm('Hapus nota ini dari riwayat Kasirku?')) return;
       kasirReceipts = kasirReceipts.filter(x => x.id !== id);
-      saveKasirState();
+      saveKasirState(false, true);
       renderKasirku();
     }
 
