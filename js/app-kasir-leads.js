@@ -431,6 +431,7 @@
 
     // --- WA INCOMING MESSAGE NOTIFICATION BELL & POPUP ---
     let seenServerWaMsgIds = new Set();
+    let seenServerWaReplyIds = new Set();
 
     function renderWaNotifBell() {
       const dot = document.getElementById('wa-notif-dot');
@@ -546,9 +547,13 @@
           const msgs = Array.isArray(data.messages) ? data.messages : [];
           let changed = false;
           for (const m of msgs.slice().reverse()) {
-            if (!m.id || seenServerWaMsgIds.has(m.id)) continue;
+            if (!m.id) continue;
             if (m.jid === 'status@broadcast' || String(m.phone || '').toLowerCase() === 'status' || (!m.text && !m.attachment)) {
               seenServerWaMsgIds.add(m.id);
+              continue;
+            }
+            const alreadySeenIncoming = seenServerWaMsgIds.has(m.id);
+            if (alreadySeenIncoming && (!m.serverHandled || !m.serverReplyText || seenServerWaReplyIds.has(m.id))) {
               continue;
             }
             seenServerWaMsgIds.add(m.id);
@@ -594,37 +599,39 @@
               const previewText = m.text || (m.attachment?.type === 'image' ? '📷 Foto / Gambar masuk' : m.attachment?.type === 'audio' ? '🎤 Voice Note masuk' : 'Pesan masuk');
               showWaIncomingPopup(client.name, client.phone, previewText, client.id);
               playWaNotificationSound();
+            }
 
-              // If server 24/7 already handled this message, append its reply to UI and skip browser AI call
-              if (m.serverHandled) {
-                if (m.serverReplyText) {
-                  const srvReplyId = `srv_ui_${m.id}`;
-                  if (!client.messages.some(cm => cm.id === srvReplyId)) {
-                    const rTs = Date.now();
-                    client.messages.push({
-                      id: srvReplyId,
-                      ts: rTs,
-                      sender: 'ai',
-                      agentName: m.serverReplyAgent || 'Agent Admin AI',
-                      text: m.serverReplyText,
-                      time: getCurrentTime(),
-                    });
-                    client.lastTime = getCurrentTime();
-                    moveWaClientToTop(client, rTs);
-                  }
+            // If server 24/7 handled this message, append its reply bubble to UI (even if incoming was seen in an earlier poll)
+            if (m.serverHandled) {
+              if (m.serverReplyText && !seenServerWaReplyIds.has(m.id)) {
+                seenServerWaReplyIds.add(m.id);
+                const srvReplyId = `srv_ui_${m.id}`;
+                if (!client.messages.some(cm => cm.id === srvReplyId)) {
+                  const rTs = Date.now();
+                  client.messages.push({
+                    id: srvReplyId,
+                    ts: rTs,
+                    sender: 'ai',
+                    agentName: m.serverReplyAgent || 'Agent Admin AI',
+                    text: m.serverReplyText,
+                    time: getCurrentTime(),
+                  });
+                  client.lastTime = getCurrentTime();
+                  moveWaClientToTop(client, rTs);
+                  changed = true;
                 }
-              } else {
-                // Queue & debounce auto-reply per client only if server didn't handle it and AI is not paused
-                const isFresh = !m.timestamp || m.timestamp >= pollStartedAt;
-                if (isFresh && !client.aiPaused && settings.waAutoReplyAgent !== false && settings.waServerAutoReply247 === false && (m.text || m.attachment)) {
-                  scheduleWaAutoReplyForClient(client, m.text || '', m.attachment || null, m.id);
-                }
+              }
+            } else if (!alreadyInChat) {
+              // Queue & debounce auto-reply per client only if server didn't handle it and AI is not paused
+              const isFresh = !m.timestamp || m.timestamp >= pollStartedAt;
+              if (isFresh && !client.aiPaused && settings.waAutoReplyAgent !== false && settings.waServerAutoReply247 === false && (m.text || m.attachment)) {
+                scheduleWaAutoReplyForClient(client, m.text || '', m.attachment || null, m.id);
               }
             }
           }
           if (changed) {
             waClients.sort((a, b) => getWaClientLastTimestamp(b) - getWaClientLastTimestamp(a));
-            saveState();
+            saveState(false, true);
             renderWaClientList();
             renderWaNotifBell();
             if (currentTab === 'chatwa') renderWaChat();

@@ -2699,7 +2699,10 @@ PESAN CLIENT (${latest.name}):
 ${combinedText || '[Client mengirim gambar/voice note]'}`;
 
       const replyText = await callServerAiProvider({ settings, agent, prompt, attachment: attItem });
-      if (!replyText && !mediaBase64) return;
+      if (!replyText && !mediaBase64) {
+        console.log(`⚠️ Server Auto-Reply 24/7 dilewati untuk ${latest.name}: API Key AI belum diisi di tab AI & API atau API gagal merespons.`);
+        return;
+      }
 
       const rawFinalText = replyText || `Berikut informasi *${matchedMedia?.title || 'Pricelist'}* yang Kakak butuhkan ya 😊`;
       const showAiFooter = settings.waShowAiFooter !== false;
