@@ -1894,10 +1894,14 @@ Jawab permintaan rekap owner secara terstruktur, akurat berbasis angka di atas, 
     let calViewYear = new Date().getFullYear();
     let calViewMonth = new Date().getMonth();
 
-    function saveCalendarState(skipRemoteDb = false) {
-      localStorage.setItem('aarya_calendar_events', JSON.stringify(calendarEvents));
-      localStorage.setItem('aarya_gcal_settings', JSON.stringify(gcalSettings));
-      if (!skipRemoteDb) scheduleSqliteSync();
+    function saveCalendarState(skipRemoteDb = false, immediate = false) {
+      if (!skipRemoteDb && typeof lastLocalMutationAt !== 'undefined') {
+        lastLocalMutationAt = Date.now();
+        dbHasPendingChanges = true;
+      }
+      try { localStorage.setItem('aarya_calendar_events', JSON.stringify(calendarEvents)); } catch {}
+      try { localStorage.setItem('aarya_gcal_settings', JSON.stringify(gcalSettings)); } catch {}
+      if (!skipRemoteDb) scheduleSqliteSync(immediate);
     }
 
     function calcMinutesBetween(start, end) {
@@ -2065,10 +2069,7 @@ Jawab permintaan rekap owner secara terstruktur, akurat berbasis angka di atas, 
     }
 
     function formatHourAmPm(hour) {
-      if (hour === 0) return '12 AM';
-      if (hour < 12) return `${hour} AM`;
-      if (hour === 12) return '12 PM';
-      return `${hour - 12} PM`;
+      return `${String(hour).padStart(2, '0')}:00`;
     }
 
     function quickFillTimelineHour(hour) {
@@ -2087,9 +2088,9 @@ Jawab permintaan rekap owner secara terstruktur, akurat berbasis angka di atas, 
       const canvas = document.getElementById('cal-timeline-canvas');
       if (!canvas) return;
 
-      const startHour = 6;   // 6 AM
+      const startHour = 0;   // 12 AM (full 24 hours so early-morning events like 02:00 sit at exact hour)
       const endHour = 23;    // 11 PM
-      const pxPerHour = 56;
+      const pxPerHour = 64;
       const totalHours = endHour - startHour + 1;
       canvas.style.height = `${totalHours * pxPerHour}px`;
 
@@ -2106,22 +2107,48 @@ Jawab permintaan rekap owner secara terstruktur, akurat berbasis angka di atas, 
         `;
       }
 
-      // Render scheduled event blocks positioned by hour & duration
-      for (const ev of (dayEvents || [])) {
+      // Compute side-by-side columns for overlapping events at the same time slot
+      const parsedEvs = (dayEvents || []).map((ev) => {
         const [sh, sm] = String(ev.start || '09:00').split(':').map(Number);
         const [eh, em] = String(ev.end || '10:00').split(':').map(Number);
         const startMins = Math.max(startHour * 60, (sh || 0) * 60 + (sm || 0));
-        const endMins = Math.min((endHour + 1) * 60, Math.max(startMins + 30, (eh || 0) * 60 + (em || 0)));
+        const endMins = Math.min((endHour + 1) * 60, Math.max(startMins + 15, (eh || 0) * 60 + (em || 0)));
+        return { ev, startMins, endMins, col: 0, totalCols: 1 };
+      }).sort((a, b) => a.startMins - b.startMins || a.endMins - b.endMins);
+
+      for (let i = 0; i < parsedEvs.length; i++) {
+        const cur = parsedEvs[i];
+        const overlapping = parsedEvs.filter((other) => other.startMins < cur.endMins && other.endMins > cur.startMins);
+        const usedCols = new Set();
+        for (const other of overlapping) {
+          if (other === cur) break;
+          usedCols.add(other.col);
+        }
+        let col = 0;
+        while (usedCols.has(col)) col++;
+        cur.col = col;
+      }
+      for (const cur of parsedEvs) {
+        const overlapping = parsedEvs.filter((other) => other.startMins < cur.endMins && other.endMins > cur.startMins);
+        const maxCol = overlapping.reduce((m, o) => Math.max(m, o.col), 0);
+        cur.totalCols = Math.max(1, maxCol + 1);
+      }
+
+      // Render scheduled event blocks positioned by hour, duration, and side-by-side column
+      for (const item of parsedEvs) {
+        const { ev, startMins, endMins, col, totalCols } = item;
         const topPx = ((startMins - startHour * 60) / 60) * pxPerHour;
-        const heightPx = Math.max(30, ((endMins - startMins) / 60) * pxPerHour - 2);
+        const heightPx = Math.max(44, ((endMins - startMins) / 60) * pxPerHour - 2);
         const color = ev.color || '#0ea5e9';
         const durMins = calcMinutesBetween(ev.start, ev.end);
+        const leftPct = (col / totalCols) * 100;
+        const widthPct = (1 / totalCols) * 100;
 
         html += `
-          <div onclick="editCalendarEvent(${ev.id})" class="absolute left-12 right-1 rounded-xl px-2.5 py-1.5 border cursor-pointer transition hover:brightness-110 flex items-start justify-between gap-2 overflow-hidden shadow-md" style="top:${topPx}px; height:${heightPx}px; background-color:${hexToRgba(color, 0.22)}; border-color:${hexToRgba(color, 0.6)};">
-            <div class="min-w-0 flex-1">
-              <p class="text-[11px] font-semibold text-white truncate leading-tight">${escapeHtml(ev.title || 'Agenda')}</p>
-              <p class="text-[9px] text-stone-200/85 truncate">${escapeHtml(ev.start || '')}–${escapeHtml(ev.end || '')}${durMins > 0 ? ` • ${formatMinutesShort(durMins)}` : ''}${ev.notes ? ` • ${escapeHtml(ev.notes)}` : ''}</p>
+          <div onclick="editCalendarEvent(${ev.id})" class="absolute rounded-xl px-2.5 py-1 border cursor-pointer transition hover:brightness-110 flex items-center justify-between gap-1.5 overflow-hidden shadow-md" style="top:${topPx}px; height:${heightPx}px; left:calc(3rem + (100% - 3.25rem) * ${leftPct / 100}); width:calc((100% - 3.25rem) * ${widthPct / 100} - 2px); background-color:${hexToRgba(color, 0.22)}; border-color:${hexToRgba(color, 0.6)};">
+            <div class="min-w-0 flex-1 leading-tight">
+              <p class="text-[11px] font-semibold text-white truncate leading-snug">${escapeHtml(ev.title || 'Agenda')}</p>
+              <p class="text-[10px] text-stone-200/90 truncate leading-snug">${escapeHtml(ev.start || '')}–${escapeHtml(ev.end || '')}${durMins > 0 ? ` • ${formatMinutesShort(durMins)}` : ''}${ev.notes ? ` • ${escapeHtml(ev.notes)}` : ''}</p>
             </div>
             <div onclick="event.stopPropagation()" class="flex items-center gap-1 shrink-0">
               <button type="button" onclick="openEventInGoogleCalendar(${ev.id})" class="w-5 h-5 rounded-full bg-black/30 hover:bg-black/50 flex items-center justify-center text-stone-200" title="Buka di Google Calendar">
@@ -2136,5 +2163,448 @@ Jawab permintaan rekap owner secara terstruktur, akurat berbasis angka di atas, 
       }
 
       canvas.innerHTML = html;
+
+      // Auto-scroll timeline to first event (or 07:00 AM) so early events are immediately visible
+      const scrollParent = canvas.parentElement;
+      if (scrollParent && typeof scrollParent.scrollTop === 'number') {
+        const focusHour = parsedEvs.length > 0 ? Math.max(0, Math.floor(parsedEvs[0].startMins / 60) - 1) : 7;
+        scrollParent.scrollTop = focusHour * pxPerHour;
+      }
+    }
+
+    // --- CALENDAR NAVIGATION, CRUD & GOOGLE CALENDAR 2-WAY SYNC ---
+    let calPickerYear = calViewYear;
+    let gcalAccessToken = (() => {
+      try {
+        const tok = localStorage.getItem('aarya_gcal_token') || '';
+        const exp = Number(localStorage.getItem('aarya_gcal_token_exp') || 0);
+        return (tok && exp > Date.now() + 60000) ? tok : '';
+      } catch { return ''; }
+    })();
+
+    function selectCalendarDate(iso) {
+      if (!iso) return;
+      calSelectedDate = iso;
+      const parts = iso.split('-').map(Number);
+      if (parts.length === 3 && parts[0] && parts[1]) {
+        calViewYear = parts[0];
+        calViewMonth = parts[1] - 1;
+      }
+      renderCalendarSection();
+    }
+
+    function changeCalendarMonth(delta) {
+      calViewMonth += Number(delta || 0);
+      if (calViewMonth < 0) {
+        calViewMonth = 11;
+        calViewYear -= 1;
+      } else if (calViewMonth > 11) {
+        calViewMonth = 0;
+        calViewYear += 1;
+      }
+      renderCalendarSection();
+    }
+
+    function goToTodayCalendar() {
+      const now = new Date();
+      calViewYear = now.getFullYear();
+      calViewMonth = now.getMonth();
+      calSelectedDate = now.toISOString().slice(0, 10);
+      resetCalendarForm();
+      renderCalendarSection();
+    }
+
+    function toggleCalMonthPicker() {
+      const picker = document.getElementById('cal-month-picker');
+      const chev = document.getElementById('cal-month-chevron');
+      if (!picker) return;
+      const willOpen = picker.classList.contains('hidden');
+      picker.classList.toggle('hidden', !willOpen);
+      if (chev) chev.classList.toggle('rotate-180', willOpen);
+      if (willOpen) {
+        calPickerYear = calViewYear;
+        renderCalMonthPickerGrid();
+      }
+    }
+
+    function changeCalPickerYear(delta) {
+      calPickerYear += Number(delta || 0);
+      renderCalMonthPickerGrid();
+    }
+
+    function selectCalPickerMonth(monthIdx) {
+      calViewYear = calPickerYear;
+      calViewMonth = monthIdx;
+      document.getElementById('cal-month-picker')?.classList.add('hidden');
+      document.getElementById('cal-month-chevron')?.classList.remove('rotate-180');
+      renderCalendarSection();
+    }
+
+    function renderCalMonthPickerGrid() {
+      const yrEl = document.getElementById('cal-picker-year');
+      const gridEl = document.getElementById('cal-picker-months');
+      if (yrEl) yrEl.textContent = String(calPickerYear);
+      if (!gridEl) return;
+      const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+      gridEl.innerHTML = months.map((m, idx) => {
+        const active = calPickerYear === calViewYear && idx === calViewMonth;
+        return `<button type="button" onclick="selectCalPickerMonth(${idx})" class="py-1.5 rounded-xl text-[11px] font-medium transition ${
+          active ? 'bg-sky-500 text-stone-950 font-semibold' : 'bg-white/5 hover:bg-white/15 text-stone-200'
+        }">${m}</button>`;
+      }).join('');
+    }
+
+    function resetCalendarForm() {
+      const editEl = document.getElementById('cal-edit-id');
+      const titleEl = document.getElementById('cal-title');
+      const dateEl = document.getElementById('cal-date');
+      const startEl = document.getElementById('cal-start');
+      const endEl = document.getElementById('cal-end');
+      const colorEl = document.getElementById('cal-color');
+      const notesEl = document.getElementById('cal-notes');
+      const formTitle = document.getElementById('cal-form-title');
+      const cancelBtn = document.getElementById('cal-cancel-edit-btn');
+      const submitBtn = document.getElementById('cal-submit-btn');
+
+      if (editEl) editEl.value = '';
+      if (titleEl) titleEl.value = '';
+      if (dateEl) dateEl.value = calSelectedDate;
+      if (startEl) startEl.value = '09:00';
+      if (endEl) endEl.value = '10:00';
+      if (colorEl) colorEl.value = '#0ea5e9';
+      updateCalColorLabel('#0ea5e9');
+      if (notesEl) notesEl.value = '';
+      if (formTitle) formTitle.textContent = 'Tambah Jadwal Baru';
+      if (cancelBtn) cancelBtn.classList.add('hidden');
+      if (submitBtn) submitBtn.innerHTML = '<i data-lucide="save" class="w-3.5 h-3.5"></i> Simpan Jadwal';
+      updateCalDurationPreview();
+      safeRefreshIcons();
+    }
+
+    function editCalendarEvent(id) {
+      const ev = calendarEvents.find(e => String(e.id) === String(id));
+      if (!ev) return;
+      document.getElementById('cal-edit-id').value = ev.id;
+      document.getElementById('cal-title').value = ev.title || '';
+      document.getElementById('cal-date').value = ev.date || calSelectedDate;
+      document.getElementById('cal-start').value = ev.start || '09:00';
+      document.getElementById('cal-end').value = ev.end || '10:00';
+      const color = ev.color || '#0ea5e9';
+      document.getElementById('cal-color').value = color;
+      updateCalColorLabel(color);
+      document.getElementById('cal-notes').value = ev.notes || '';
+      const formTitle = document.getElementById('cal-form-title');
+      const cancelBtn = document.getElementById('cal-cancel-edit-btn');
+      const submitBtn = document.getElementById('cal-submit-btn');
+      if (formTitle) formTitle.textContent = 'Edit Jadwal';
+      if (cancelBtn) cancelBtn.classList.remove('hidden');
+      if (submitBtn) submitBtn.innerHTML = '<i data-lucide="check" class="w-3.5 h-3.5"></i> Perbarui Jadwal';
+      updateCalDurationPreview();
+      safeRefreshIcons();
+      document.getElementById('cal-title')?.focus();
+    }
+
+    async function saveCalendarEvent(e) {
+      e.preventDefault();
+      const editId = document.getElementById('cal-edit-id')?.value || '';
+      const title = (document.getElementById('cal-title')?.value || '').trim();
+      const date = document.getElementById('cal-date')?.value || calSelectedDate;
+      const start = document.getElementById('cal-start')?.value || '09:00';
+      const end = document.getElementById('cal-end')?.value || '10:00';
+      const color = document.getElementById('cal-color')?.value || '#0ea5e9';
+      const notes = (document.getElementById('cal-notes')?.value || '').trim();
+
+      if (!title || !date) {
+        showToast('Judul dan tanggal jadwal wajib diisi.', 'error');
+        return;
+      }
+      if (calcMinutesBetween(start, end) <= 0) {
+        showToast('Jam selesai harus lebih besar dari jam mulai.', 'error');
+        return;
+      }
+
+      if (editId) {
+        const idx = calendarEvents.findIndex(ev => String(ev.id) === String(editId));
+        if (idx !== -1) {
+          calendarEvents[idx] = { ...calendarEvents[idx], title, date, start, end, color, notes };
+          calSelectedDate = date;
+          saveCalendarState(false, true);
+          if (gcalAccessToken && calendarEvents[idx].gcalId) {
+            updateEventOnGoogleCalendar(calendarEvents[idx]);
+          }
+          resetCalendarForm();
+          renderCalendarSection();
+          showToast(`Jadwal "${title}" berhasil diperbarui!`, 'success');
+          return;
+        }
+      }
+
+      const newEv = {
+        id: Date.now(),
+        title,
+        date,
+        start,
+        end,
+        color,
+        notes,
+        source: 'Manual',
+      };
+      calendarEvents.push(newEv);
+      calSelectedDate = date;
+      const parts = date.split('-').map(Number);
+      if (parts.length === 3 && parts[0] && parts[1]) {
+        calViewYear = parts[0];
+        calViewMonth = parts[1] - 1;
+      }
+      saveCalendarState(false, true);
+      resetCalendarForm();
+      renderCalendarSection();
+      showToast(`Jadwal "${title}" (${start}–${end}) berhasil ditambahkan!`, 'success');
+
+      if (gcalAccessToken) {
+        const gcalId = await createEventOnGoogleCalendar(newEv);
+        if (gcalId) {
+          newEv.gcalId = gcalId;
+          saveCalendarState(false, true);
+        }
+      }
+    }
+
+    async function deleteCalendarEvent(id) {
+      const ev = calendarEvents.find(e => String(e.id) === String(id));
+      if (!ev) return;
+      calendarEvents = calendarEvents.filter(e => String(e.id) !== String(id));
+      saveCalendarState(false, true);
+      if (String(document.getElementById('cal-edit-id')?.value || '') === String(id)) {
+        resetCalendarForm();
+      }
+      renderCalendarSection();
+      showToast(`Jadwal "${ev.title || 'Agenda'}" dihapus.`, 'info');
+      if (gcalAccessToken && ev.gcalId) {
+        deleteEventOnGoogleCalendar(ev);
+      }
+    }
+
+    function normalizeGcalTime(hhmm, fallback = '09:00') {
+      const clean = String(hhmm || fallback).trim();
+      if (/^\d{2}:\d{2}:\d{2}$/.test(clean)) return clean;
+      if (/^\d{2}:\d{2}$/.test(clean)) return `${clean}:00`;
+      return `${fallback}:00`;
+    }
+
+    function updateGcalOauthUI() {
+      const statusEl = document.getElementById('gcal-oauth-status');
+      const logoutBtn = document.getElementById('gcal-oauth-logout-btn');
+      const syncBtn = document.getElementById('gcal-sync-now-btn');
+      const headerSyncBtn = document.getElementById('gcal-header-sync-btn');
+      const headerStatus = document.getElementById('gcal-header-status');
+      const kpiEl = document.getElementById('cal-kpi-gcal');
+
+      if (gcalAccessToken) {
+        const label = gcalSettings.email ? `Terhubung (${gcalSettings.email})` : 'Terhubung ke Google';
+        if (statusEl) {
+          statusEl.textContent = label;
+          statusEl.className = 'text-[11px] text-emerald-300 mt-0.5 font-medium';
+        }
+        if (logoutBtn) logoutBtn.classList.remove('hidden');
+        if (syncBtn) syncBtn.classList.remove('hidden');
+        if (headerSyncBtn) headerSyncBtn.classList.remove('hidden');
+        if (headerStatus) headerStatus.textContent = gcalSettings.email ? `Google: ${gcalSettings.email}` : 'Google Terhubung';
+        if (kpiEl) kpiEl.textContent = gcalSettings.email || 'Terhubung';
+      } else {
+        if (statusEl) {
+          statusEl.textContent = gcalSettings.clientId ? 'Client ID tersimpan — klik Login dengan Google' : 'Belum terhubung';
+          statusEl.className = 'text-[11px] text-amber-300 mt-0.5';
+        }
+        if (logoutBtn) logoutBtn.classList.add('hidden');
+        if (syncBtn) syncBtn.classList.add('hidden');
+        if (headerSyncBtn) headerSyncBtn.classList.add('hidden');
+        if (headerStatus) headerStatus.textContent = 'Hubungkan Google Calendar';
+        if (kpiEl) kpiEl.textContent = gcalSettings.email || 'Siap Sinkron';
+      }
+    }
+
+    function loginWithGoogleCalendar() {
+      const ci = document.getElementById('gcal-client-id-input');
+      const clientId = (ci?.value || gcalSettings.clientId || '').trim();
+      if (!clientId) {
+        showToast('Masukkan Google OAuth Client ID terlebih dahulu.', 'error');
+        ci?.focus();
+        return;
+      }
+      gcalSettings.clientId = clientId;
+      saveCalendarState(false, true);
+
+      if (!window.google?.accounts?.oauth2) {
+        showToast('Library Google Sign-In belum termuat. Pastikan PC terhubung ke internet lalu muat ulang.', 'error');
+        return;
+      }
+
+      try {
+        const tokenClient = window.google.accounts.oauth2.initTokenClient({
+          client_id: clientId,
+          scope: 'https://www.googleapis.com/auth/calendar https://www.googleapis.com/auth/userinfo.email',
+          callback: async (resp) => {
+            if (resp?.error || !resp?.access_token) {
+              showToast(`Login Google gagal: ${resp?.error_description || resp?.error || 'Dibatalkan'}`, 'error');
+              return;
+            }
+            gcalAccessToken = resp.access_token;
+            const expiresInSec = Number(resp.expires_in || 3500);
+            try {
+              localStorage.setItem('aarya_gcal_token', gcalAccessToken);
+              localStorage.setItem('aarya_gcal_token_exp', String(Date.now() + expiresInSec * 1000));
+            } catch {}
+
+            try {
+              const uRes = await fetch('https://www.googleapis.com/oauth2/v2/userinfo', {
+                headers: { Authorization: `Bearer ${gcalAccessToken}` },
+              });
+              if (uRes.ok) {
+                const u = await uRes.json();
+                if (u?.email) gcalSettings.email = u.email;
+              }
+            } catch {}
+
+            saveCalendarState(false, true);
+            updateGcalOauthUI();
+            renderCalendarSection();
+            showToast(`✅ Berhasil login Google Calendar${gcalSettings.email ? ' (' + gcalSettings.email + ')' : ''}!`, 'success');
+            await syncFromGoogleCalendar();
+          },
+        });
+        tokenClient.requestAccessToken({ prompt: 'consent' });
+      } catch (err) {
+        showToast(`Gagal memulai login Google: ${err.message}`, 'error');
+      }
+    }
+
+    function logoutGoogleCalendar() {
+      if (gcalAccessToken && window.google?.accounts?.oauth2) {
+        try { window.google.accounts.oauth2.revoke(gcalAccessToken, () => {}); } catch {}
+      }
+      gcalAccessToken = '';
+      gcalSettings.email = '';
+      try {
+        localStorage.removeItem('aarya_gcal_token');
+        localStorage.removeItem('aarya_gcal_token_exp');
+      } catch {}
+      saveCalendarState(false, true);
+      updateGcalOauthUI();
+      renderCalendarSection();
+      showToast('Koneksi Google Calendar diputuskan.', 'info');
+    }
+
+    async function createEventOnGoogleCalendar(ev) {
+      if (!gcalAccessToken || !ev || !ev.date) return null;
+      try {
+        const body = {
+          summary: ev.title || 'Agenda Whoof Agent',
+          description: ev.notes || '',
+          start: { dateTime: `${ev.date}T${normalizeGcalTime(ev.start, '09:00')}`, timeZone: 'Asia/Jakarta' },
+          end: { dateTime: `${ev.date}T${normalizeGcalTime(ev.end, '10:00')}`, timeZone: 'Asia/Jakarta' },
+        };
+        const res = await fetch('https://www.googleapis.com/calendar/v3/calendars/primary/events', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${gcalAccessToken}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(body),
+        });
+        if (!res.ok) return null;
+        const created = await res.json();
+        return created?.id || null;
+      } catch {
+        return null;
+      }
+    }
+
+    async function deleteEventOnGoogleCalendar(ev) {
+      if (!gcalAccessToken || !ev?.gcalId) return false;
+      try {
+        const res = await fetch(`https://www.googleapis.com/calendar/v3/calendars/primary/events/${encodeURIComponent(ev.gcalId)}`, {
+          method: 'DELETE',
+          headers: { Authorization: `Bearer ${gcalAccessToken}` },
+        });
+        return res.ok || res.status === 404;
+      } catch {
+        return false;
+      }
+    }
+
+    async function syncFromGoogleCalendar() {
+      if (!gcalAccessToken) {
+        showToast('Silakan login dengan Google terlebih dahulu.', 'info');
+        return;
+      }
+      try {
+        const timeMin = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+        const timeMax = new Date(Date.now() + 180 * 24 * 60 * 60 * 1000).toISOString();
+        const url = `https://www.googleapis.com/calendar/v3/calendars/primary/events?singleEvents=true&orderBy=startTime&maxResults=250&timeMin=${encodeURIComponent(timeMin)}&timeMax=${encodeURIComponent(timeMax)}`;
+        const res = await fetch(url, {
+          headers: { Authorization: `Bearer ${gcalAccessToken}` },
+        });
+        if (res.status === 401) {
+          gcalAccessToken = '';
+          localStorage.removeItem('aarya_gcal_token');
+          updateGcalOauthUI();
+          showToast('Sesi Google berakhir, silakan klik Login dengan Google lagi.', 'error');
+          return;
+        }
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        const items = Array.isArray(data.items) ? data.items : [];
+        let added = 0;
+
+        for (const item of items) {
+          if (!item?.id || item.status === 'cancelled') continue;
+          const startRaw = item.start?.dateTime || item.start?.date || '';
+          const endRaw = item.end?.dateTime || item.end?.date || '';
+          if (!startRaw) continue;
+          const date = startRaw.slice(0, 10);
+          const start = item.start?.dateTime ? startRaw.slice(11, 16) : '09:00';
+          const end = item.end?.dateTime ? endRaw.slice(11, 16) : '10:00';
+          const existing = calendarEvents.find(ev => ev.gcalId === item.id);
+          if (existing) {
+            existing.title = item.summary || existing.title;
+            existing.date = date;
+            existing.start = start;
+            existing.end = end;
+            existing.notes = item.description || existing.notes || '';
+          } else {
+            calendarEvents.push({
+              id: Date.now() + Math.floor(Math.random() * 10000),
+              gcalId: item.id,
+              title: item.summary || 'Agenda Google Calendar',
+              date,
+              start,
+              end,
+              color: '#0ea5e9',
+              notes: item.description || '',
+              source: 'Google Calendar',
+            });
+            added++;
+          }
+        }
+
+        // Push local events that don't have gcalId yet up to Google Calendar
+        let pushed = 0;
+        for (const ev of calendarEvents) {
+          if (!ev.gcalId && ev.date) {
+            const gId = await createEventOnGoogleCalendar(ev);
+            if (gId) {
+              ev.gcalId = gId;
+              pushed++;
+            }
+          }
+        }
+
+        saveCalendarState(false, true);
+        renderCalendarSection();
+        showToast(`✅ Sinkronisasi Google Calendar selesai (${added} masuk, ${pushed} terkirim).`, 'success');
+      } catch (err) {
+        showToast(`Gagal sinkron Google Calendar: ${err.message}`, 'error');
+      }
     }
 

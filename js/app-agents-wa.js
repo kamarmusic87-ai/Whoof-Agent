@@ -1233,13 +1233,126 @@
       }
     }
 
+    let headerUpdatePollTimer = null;
+
+    function renderUpdaterProgress(pct, label) {
+      const wrap = document.getElementById('header-update-progress-wrap');
+      const bar = document.getElementById('header-update-progress-bar');
+      const txt = document.getElementById('header-update-progress-text');
+      if (wrap) wrap.classList.remove('hidden');
+      if (bar) bar.style.width = `${Math.max(0, Math.min(100, Number(pct || 0)))}%`;
+      if (txt && label) txt.textContent = label;
+    }
+
+    function stopUpdaterStatusPoll() {
+      if (headerUpdatePollTimer) {
+        clearInterval(headerUpdatePollTimer);
+        headerUpdatePollTimer = null;
+      }
+    }
+
+    function startUpdaterStatusPoll() {
+      stopUpdaterStatusPoll();
+      headerUpdatePollTimer = setInterval(async () => {
+        try {
+          const res = await fetch(`${getWaBridgeBaseUrl()}/api/app/updater-status`, { cache: 'no-store' });
+          if (!res.ok) return;
+          const st = await res.json();
+          const installBtn = document.getElementById('header-update-install-btn');
+          const checkBtn = document.getElementById('header-update-check-btn');
+          const body = document.getElementById('header-update-body');
+
+          if (st.state === 'checking') {
+            renderUpdaterProgress(8, 'Menyiapkan unduhan pembaruan...');
+          } else if (st.state === 'downloading') {
+            const pct = Number(st.percent || 0);
+            const mbDone = ((st.transferred || 0) / (1024 * 1024)).toFixed(1);
+            const mbTotal = st.total ? ((st.total || 0) / (1024 * 1024)).toFixed(1) : '';
+            const sizeInfo = mbTotal ? ` (${mbDone}/${mbTotal} MB)` : '';
+            renderUpdaterProgress(pct, `Mengunduh pembaruan... ${pct}%${sizeInfo}`);
+            if (installBtn) {
+              installBtn.disabled = true;
+              installBtn.textContent = `${pct}%`;
+            }
+          } else if (st.state === 'downloaded') {
+            stopUpdaterStatusPoll();
+            renderUpdaterProgress(100, '✅ Unduhan selesai! Memasang & menimpa aplikasi...');
+            if (body) {
+              body.innerHTML = `<span class="text-emerald-300 font-semibold">✅ Pembaruan v${escapeHtml(st.version || '')} siap dipasang!</span><br><span class="text-[10px] text-stone-400">Aplikasi akan restart otomatis dalam beberapa detik...</span>`;
+            }
+            if (installBtn) {
+              installBtn.disabled = true;
+              installBtn.textContent = 'Memasang...';
+            }
+            if (typeof syncToSqliteNow === 'function') {
+              try { await syncToSqliteNow(); } catch {}
+            }
+          } else if (st.state === 'error') {
+            stopUpdaterStatusPoll();
+            if (body) body.innerHTML = `<span class="text-rose-300">❌ Gagal update: ${escapeHtml(st.error || 'Error tidak diketahui')}</span>`;
+            if (installBtn) {
+              installBtn.disabled = false;
+              installBtn.textContent = 'Coba Lagi';
+            }
+            if (checkBtn) checkBtn.disabled = false;
+          }
+        } catch {}
+      }, 450);
+    }
+
+    async function startInAppUpdate() {
+      const installBtn = document.getElementById('header-update-install-btn');
+      const checkBtn = document.getElementById('header-update-check-btn');
+      const body = document.getElementById('header-update-body');
+      const base = getWaBridgeBaseUrl();
+
+      if (installBtn) {
+        installBtn.disabled = true;
+        installBtn.textContent = 'Memulai...';
+      }
+      if (checkBtn) checkBtn.disabled = true;
+      renderUpdaterProgress(5, 'Menghubungkan ke server update...');
+
+      try {
+        if (typeof syncToSqliteNow === 'function') {
+          try { await syncToSqliteNow(); } catch {}
+        }
+        const res = await fetch(`${base}/api/app/download-install-update`, { method: 'POST' });
+        const data = await res.json();
+        if (data.ok) {
+          startUpdaterStatusPoll();
+          return;
+        }
+        if (data.fallbackWeb) {
+          renderUpdaterProgress(45, 'Mengunduh file pembaruan aplikasi...');
+          const webRes = await fetch(`${base}/api/app/apply-web-update`, { method: 'POST' });
+          const webData = await webRes.json();
+          if (!webRes.ok || !webData.ok) throw new Error(webData.error || `HTTP ${webRes.status}`);
+          renderUpdaterProgress(100, `✅ ${webData.updated?.length || 0} file diperbarui! Memuat ulang...`);
+          if (body) body.innerHTML = `<span class="text-emerald-300 font-semibold">✅ Update selesai!</span> Halaman akan dimuat ulang...`;
+          setTimeout(() => location.reload(), 1200);
+          return;
+        }
+        throw new Error(data.error || 'Gagal memulai update');
+      } catch (err) {
+        stopUpdaterStatusPoll();
+        if (body) body.innerHTML = `<span class="text-rose-300">❌ Gagal update: ${escapeHtml(err.message)}</span>`;
+        if (installBtn) {
+          installBtn.disabled = false;
+          installBtn.textContent = 'Update Sekarang';
+        }
+        if (checkBtn) checkBtn.disabled = false;
+      }
+    }
+
     async function checkHeaderUpdateIndicator(forceToast = false) {
       const btn = document.getElementById('header-update-btn');
       const dot = document.getElementById('header-update-dot');
       const body = document.getElementById('header-update-body');
       const verBadge = document.getElementById('header-update-ver-badge');
-      const relLink = document.getElementById('header-update-release-link');
+      const installBtn = document.getElementById('header-update-install-btn');
       const checkBtn = document.getElementById('header-update-check-btn');
+      const progWrap = document.getElementById('header-update-progress-wrap');
       if (checkBtn) {
         checkBtn.disabled = true;
         checkBtn.textContent = 'Mengecek...';
@@ -1249,6 +1362,11 @@
         const data = await res.json();
         if (!res.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}`);
         if (verBadge && data.localVersion) verBadge.textContent = `v${data.localVersion}`;
+        if (data.localVersion) {
+          document.querySelectorAll('[data-app-version-badge]').forEach((el) => {
+            el.textContent = `v${data.localVersion}`;
+          });
+        }
         if (data.hasUpdate) {
           if (dot) dot.classList.remove('hidden');
           if (btn) {
@@ -1258,13 +1376,15 @@
           if (body) {
             body.innerHTML = `<span class="text-emerald-300 font-semibold">✨ Update v${escapeHtml(data.remoteVersion)} tersedia!</span><br><span class="text-[10px] text-stone-400">Versi terpasang: v${escapeHtml(data.localVersion)}</span>`;
           }
-          if (relLink) {
-            relLink.href = data.releaseUrl || data.exeUrl || 'https://github.com/kamarmusic87-ai/Whoof-Agent/releases';
-            relLink.classList.remove('hidden');
+          if (installBtn) {
+            installBtn.classList.remove('hidden');
+            installBtn.disabled = false;
+            installBtn.textContent = 'Update Sekarang';
           }
           if (forceToast) showToast(`✨ Tersedia versi baru v${data.remoteVersion}!`, 'success');
         } else {
           if (dot) dot.classList.add('hidden');
+          if (progWrap) progWrap.classList.add('hidden');
           if (btn) {
             btn.classList.remove('text-emerald-300', 'border-emerald-400/50', 'bg-emerald-500/15');
             btn.title = `Whoof Agent v${data.localVersion} (Terbaru)`;
@@ -1272,7 +1392,7 @@
           if (body) {
             body.innerHTML = `<span class="text-emerald-300 font-medium">✅ Aplikasi sudah versi terbaru (v${escapeHtml(data.localVersion)}).</span>`;
           }
-          if (relLink) relLink.classList.add('hidden');
+          if (installBtn) installBtn.classList.add('hidden');
           if (forceToast) showToast(`Aplikasi sudah versi terbaru (v${data.localVersion}).`, 'info');
         }
       } catch (err) {

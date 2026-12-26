@@ -1365,6 +1365,36 @@ app.post('/api/license/deactivate', (req, res) => {
   res.json({ ok: true, active: false, status: 'unlicensed', machineId: getCurrentMachineId() });
 });
 
+app.get('/api/app/updater-status', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  if (global.__whoofUpdaterBridge && typeof global.__whoofUpdaterBridge.getState === 'function') {
+    return res.json({ ok: true, ...global.__whoofUpdaterBridge.getState() });
+  }
+  return res.json({
+    ok: true,
+    isElectron: false,
+    isPackaged: __dirname.includes('app.asar'),
+    state: 'web',
+    percent: 0,
+  });
+});
+
+app.post('/api/app/download-install-update', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  try {
+    if (global.__whoofUpdaterBridge && typeof global.__whoofUpdaterBridge.startDownloadAndInstall === 'function') {
+      const bridgeState = global.__whoofUpdaterBridge.getState();
+      if (bridgeState.isPackaged) {
+        const result = await global.__whoofUpdaterBridge.startDownloadAndInstall();
+        return res.json(result);
+      }
+    }
+    return res.json({ ok: false, fallbackWeb: true, error: 'Bukan mode installer .exe' });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: err?.message || String(err) });
+  }
+});
+
 app.get('/api/app/check-update', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   const localVersion = getLocalAppVersion();
@@ -2684,8 +2714,10 @@ function scheduleServerWaAutoReply(incomingEntry) {
         .map((m) => `${m.sender === 'user' ? 'Client' : agentName}: ${m.text || '[Media]'}`)
         .join('\n');
 
+      const todayIsoSrv = new Date().toISOString().slice(0, 10);
       const prompt = `Kamu adalah "${agentName}", Customer Service & Sales AI resmi dari "${brandName}" di WhatsApp.${agent?.role ? `\nJabatan: ${agent.role}` : ''}${agent?.bio ? `\nProfil: ${agent.bio}` : ''}
 ${kbText ? `\nKNOWLEDGE BASE:\n${kbText}\n` : ''}
+TANGGAL HARI INI: ${todayIsoSrv}
 JADWAL KALENDER SAAT INI:
 ${calCtx}
 ${historyLines ? `\nRIWAYAT CHAT TERAKHIR:\n${historyLines}\n` : ''}
@@ -2693,15 +2725,52 @@ ATURAN PENTING:
 1. Jawab ramah, ringkas, jelas, dan akurat dalam bahasa Indonesia (format WhatsApp).
 2. Jika client bertanya jadwal, langsung cek JADWAL KALENDER di atas.
 3. Jangan pernah mengarang harga/promo di luar Knowledge Base.
-${matchedMedia ? `4. Gambar "${matchedMedia.title}" akan dikirimkan otomatis bersama balasan ini — cukup jelaskan singkat.` : ''}
+4. Jika client memberikan informasi penjadwalan / booking (termasuk tanggal & jam, walaupun jam tersebut sudah ada jadwal lain / waktu yang sama), kamu BOLEH langsung mencatatnya ke kalender dengan membalas HANYA JSON valid berikut (tanpa markdown backticks):
+{"action":"ADD_CALENDAR_BOOKING","title":"Booking: Nama Paket/Agenda - ${latest.name}","date":"YYYY-MM-DD","start":"10:00","end":"11:00","notes":"Nama: ${latest.name}\\nNo WA: ${latest.phone || ''}\\nCatatan: ...","reply":"Pesan konfirmasi ramah dalam bahasa Indonesia bahwa jadwal sudah dicatat ke kalender"}
+${matchedMedia ? `5. Gambar "${matchedMedia.title}" akan dikirimkan otomatis bersama balasan ini — cukup jelaskan singkat.` : ''}
 
 PESAN CLIENT (${latest.name}):
 ${combinedText || '[Client mengirim gambar/voice note]'}`;
 
-      const replyText = await callServerAiProvider({ settings, agent, prompt, attachment: attItem });
-      if (!replyText && !mediaBase64) {
+      const rawAiOut = await callServerAiProvider({ settings, agent, prompt, attachment: attItem });
+      if (!rawAiOut && !mediaBase64) {
         console.log(`⚠️ Server Auto-Reply 24/7 dilewati untuk ${latest.name}: API Key AI belum diisi di tab AI & API atau API gagal merespons.`);
         return;
+      }
+
+      let replyText = rawAiOut;
+      if (rawAiOut) {
+        const cleanedJson = rawAiOut.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
+        if (cleanedJson.startsWith('{') && cleanedJson.includes('ADD_CALENDAR_BOOKING')) {
+          try {
+            const parsed = JSON.parse(cleanedJson);
+            if (parsed?.action === 'ADD_CALENDAR_BOOKING') {
+              const validDate = /^\d{4}-\d{2}-\d{2}$/.test(String(parsed.date || '')) ? parsed.date : todayIsoSrv;
+              const validStart = /^\d{2}:\d{2}$/.test(String(parsed.start || '')) ? parsed.start : '10:00';
+              const validEnd = /^\d{2}:\d{2}$/.test(String(parsed.end || '')) ? parsed.end : '11:00';
+              const bookingTitle = String(parsed.title || `Booking: ${latest.name}`).trim();
+              if (!Array.isArray(state.calendarEvents)) state.calendarEvents = [];
+              const isDup = state.calendarEvents.some((ev) => ev.date === validDate && ev.start === validStart && ev.title === bookingTitle);
+              if (!isDup) {
+                const newCalEv = {
+                  id: Date.now() + 7,
+                  title: bookingTitle,
+                  date: validDate,
+                  start: validStart,
+                  end: validEnd,
+                  color: '#8b5cf6',
+                  notes: String(parsed.notes || `Client: ${latest.name} (+${latest.phone || ''})`).trim(),
+                  source: 'WA Auto-Booking AI',
+                };
+                state.calendarEvents.push(newCalEv);
+                tenantDb.saveDashboardState(db, { calendarEvents: state.calendarEvents });
+                latest.serverCalendarEvent = newCalEv;
+                console.log(`📅 Server 24/7 mencatat jadwal baru: "${bookingTitle}" (${validDate} ${validStart}-${validEnd})`);
+              }
+              replyText = parsed.reply || `✅ Jadwal "${bookingTitle}" pada ${validDate} (${validStart}–${validEnd}) sudah dicatat ke kalender ya Kak!`;
+            }
+          } catch {}
+        }
       }
 
       const rawFinalText = replyText || `Berikut informasi *${matchedMedia?.title || 'Pricelist'}* yang Kakak butuhkan ya 😊`;

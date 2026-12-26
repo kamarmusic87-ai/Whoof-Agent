@@ -603,6 +603,14 @@
 
             // If server 24/7 handled this message, append its reply bubble to UI (even if incoming was seen in an earlier poll)
             if (m.serverHandled) {
+              if (m.serverCalendarEvent && typeof calendarEvents !== 'undefined' && Array.isArray(calendarEvents)) {
+                const ev = m.serverCalendarEvent;
+                if (!calendarEvents.some(x => String(x.id) === String(ev.id))) {
+                  calendarEvents.push(ev);
+                  if (typeof saveCalendarState === 'function') saveCalendarState(true);
+                  if (typeof renderCalendarSection === 'function') renderCalendarSection();
+                }
+              }
               if (m.serverReplyText && !seenServerWaReplyIds.has(m.id)) {
                 seenServerWaReplyIds.add(m.id);
                 const srvReplyId = `srv_ui_${m.id}`;

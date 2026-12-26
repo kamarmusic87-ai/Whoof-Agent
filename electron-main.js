@@ -28,12 +28,122 @@ app.on('second-instance', () => {
   }
 });
 
+const updaterState = {
+  isElectron: true,
+  isPackaged: false,
+  state: 'idle', // idle | checking | available | up-to-date | downloading | downloaded | error
+  version: '',
+  percent: 0,
+  transferred: 0,
+  total: 0,
+  bytesPerSecond: 0,
+  error: '',
+  userRequestedInstall: false,
+};
+
+async function flushAndQuitInstall() {
+  isQuitting = true;
+  didFlushBeforeQuit = true;
+  try {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      await Promise.race([
+        mainWindow.webContents.executeJavaScript(
+          '(async () => { try { if (typeof syncToSqliteNow === "function") await syncToSqliteNow(); } catch {} })()',
+          true
+        ),
+        new Promise((resolve) => setTimeout(resolve, 1500)),
+      ]);
+    }
+  } catch {}
+  try {
+    if (serverModule && typeof serverModule.shutdownServer === 'function') {
+      serverModule.shutdownServer();
+    }
+  } catch {}
+  if (autoUpdater) {
+    autoUpdater.quitAndInstall(false, true);
+  }
+}
+
+global.__whoofUpdaterBridge = {
+  getState: () => ({ ...updaterState, isPackaged: app.isPackaged }),
+  startDownloadAndInstall: async () => {
+    if (!autoUpdater || !app.isPackaged) {
+      return { ok: false, error: 'Mode folder lokal: gunakan update file langsung.' };
+    }
+    updaterState.userRequestedInstall = true;
+    updaterState.error = '';
+    if (updaterState.state === 'downloaded') {
+      setTimeout(() => { flushAndQuitInstall(); }, 600);
+      return { ok: true, state: updaterState.state };
+    }
+    if (updaterState.state === 'downloading') {
+      return { ok: true, state: updaterState.state };
+    }
+    try {
+      updaterState.state = 'checking';
+      updaterState.percent = 0;
+      const res = await autoUpdater.checkForUpdates();
+      if (!res || !res.updateInfo || res.updateInfo.version === app.getVersion()) {
+        updaterState.state = 'up-to-date';
+        updaterState.userRequestedInstall = false;
+        return { ok: true, state: 'up-to-date' };
+      }
+      updaterState.version = res.updateInfo.version || '';
+      updaterState.state = 'downloading';
+      autoUpdater.downloadUpdate().catch((err) => {
+        updaterState.state = 'error';
+        updaterState.error = err?.message || String(err);
+        updaterState.userRequestedInstall = false;
+      });
+      return { ok: true, state: 'downloading', version: updaterState.version };
+    } catch (err) {
+      updaterState.state = 'error';
+      updaterState.error = err?.message || String(err);
+      updaterState.userRequestedInstall = false;
+      return { ok: false, error: updaterState.error };
+    }
+  },
+};
+
 function setupAutoUpdater() {
   if (!autoUpdater || !app.isPackaged) return;
-  autoUpdater.autoDownload = true;
+  updaterState.isPackaged = true;
+  autoUpdater.autoDownload = false;
   autoUpdater.autoInstallOnAppQuit = true;
 
+  autoUpdater.on('checking-for-update', () => {
+    if (updaterState.state !== 'downloading') updaterState.state = 'checking';
+  });
+
+  autoUpdater.on('update-available', (info) => {
+    updaterState.version = info?.version || '';
+    if (updaterState.state !== 'downloading') updaterState.state = 'available';
+  });
+
+  autoUpdater.on('update-not-available', () => {
+    if (!updaterState.userRequestedInstall) {
+      updaterState.state = 'up-to-date';
+      updaterState.percent = 0;
+    }
+  });
+
+  autoUpdater.on('download-progress', (p) => {
+    updaterState.state = 'downloading';
+    updaterState.percent = Math.max(0, Math.min(100, Math.round(p?.percent || 0)));
+    updaterState.transferred = p?.transferred || 0;
+    updaterState.total = p?.total || 0;
+    updaterState.bytesPerSecond = p?.bytesPerSecond || 0;
+  });
+
   autoUpdater.on('update-downloaded', (info) => {
+    updaterState.state = 'downloaded';
+    updaterState.version = info?.version || updaterState.version;
+    updaterState.percent = 100;
+    if (updaterState.userRequestedInstall) {
+      setTimeout(() => { flushAndQuitInstall(); }, 900);
+      return;
+    }
     dialog
       .showMessageBox(mainWindow || null, {
         type: 'info',
@@ -45,15 +155,20 @@ function setupAutoUpdater() {
       })
       .then(({ response }) => {
         if (response === 0) {
-          isQuitting = true;
-          autoUpdater.quitAndInstall();
+          flushAndQuitInstall();
         }
       })
       .catch(() => {});
   });
 
+  autoUpdater.on('error', (err) => {
+    updaterState.state = 'error';
+    updaterState.error = err?.message || String(err);
+    updaterState.userRequestedInstall = false;
+  });
+
   const checkNow = () => {
-    autoUpdater.checkForUpdatesAndNotify().catch(() => {});
+    autoUpdater.checkForUpdates().catch(() => {});
   };
   setTimeout(checkNow, 5000);
   setInterval(checkNow, 4 * 60 * 60 * 1000);
