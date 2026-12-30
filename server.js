@@ -1126,7 +1126,7 @@ app.get('/api/health', (req, res) => {
 // --- SUBSCRIPTION & LICENSE GATE ENGINE ---
 // Nanti saat website lapak online, isi LICENSE_SERVER_URL ke API website Anda (mis: https://whoofagent.com/api/license/verify)
 const LICENSE_SERVER_URL = process.env.WHOOF_LICENSE_URL || '';
-const LICENSE_STORE_URL = process.env.WHOOF_STORE_URL || 'https://wa.me/6282321866113?text=Halo%20Admin%2C%20saya%20ingin%20berlangganan%20lisensi%20Whoof%20Agent';
+const LICENSE_STORE_URL = process.env.WHOOF_STORE_URL || 'https://whoofagent.com/#harga';
 const LICENSE_SIGNING_SECRET = 'WHOOF_AGENT_PRO_SECRET_2026_KMR87';
 
 function getCurrentMachineId() {
