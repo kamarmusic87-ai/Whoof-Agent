@@ -2425,6 +2425,10 @@ Jawab permintaan rekap owner secara terstruktur, akurat berbasis angka di atas, 
     }
 
     function loginWithGoogleCalendar() {
+      if (typeof activeLicenseState !== 'undefined' && activeLicenseState?.active && typeof getActivePlanLimits === 'function' && !getActivePlanLimits().gcalSync) {
+        showToast(`🔒 Sinkronisasi Google Calendar tersedia mulai paket PRO / AGENCY (paket Anda: ${activeLicenseState.plan}).`, 'error');
+        return;
+      }
       const ci = document.getElementById('gcal-client-id-input');
       const clientId = (ci?.value || gcalSettings.clientId || '').trim();
       if (!clientId) {
@@ -2534,6 +2538,10 @@ Jawab permintaan rekap owner secara terstruktur, akurat berbasis angka di atas, 
     }
 
     async function syncFromGoogleCalendar() {
+      if (typeof activeLicenseState !== 'undefined' && activeLicenseState?.active && typeof getActivePlanLimits === 'function' && !getActivePlanLimits().gcalSync) {
+        showToast(`🔒 Sinkronisasi Google Calendar tersedia mulai paket PRO / AGENCY (paket Anda: ${activeLicenseState.plan}).`, 'error');
+        return;
+      }
       if (!gcalAccessToken) {
         showToast('Silakan login dengan Google terlebih dahulu.', 'info');
         return;

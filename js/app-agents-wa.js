@@ -335,6 +335,13 @@
           showToast(`Custom AI Agent "${name}" berhasil diperbarui!`, 'success');
         }
       } else {
+        if (typeof getActivePlanLimits === 'function' && activeLicenseState?.active) {
+          const lim = getActivePlanLimits();
+          if (lim.maxAgents !== null && customAgents.length >= lim.maxAgents) {
+            showToast(`🔒 Paket ${activeLicenseState.plan || 'STARTER'} maksimal ${lim.maxAgents} Custom Agent. Upgrade ke PRO/AGENCY untuk menambah lebih banyak!`, 'error');
+            return;
+          }
+        }
         customAgents.unshift({
           id: Date.now(),
           name,
@@ -424,6 +431,13 @@
       const agent = customAgents.find(a => a.id === id);
       if (!agent) return;
       const copy = JSON.parse(JSON.stringify(agent));
+      if (typeof getActivePlanLimits === 'function' && activeLicenseState?.active) {
+        const lim = getActivePlanLimits();
+        if (lim.maxAgents !== null && customAgents.length >= lim.maxAgents) {
+          showToast(`🔒 Paket ${activeLicenseState.plan || 'STARTER'} maksimal ${lim.maxAgents} Custom Agent. Upgrade ke PRO/AGENCY untuk duplikasi!`, 'error');
+          return;
+        }
+      }
       copy.id = Date.now();
       copy.name = `${agent.name} (Salinan)`;
       customAgents.unshift(copy);
@@ -1084,6 +1098,20 @@
     // --- SUBSCRIPTION & LICENSE GATE CLIENT ---
     let activeLicenseState = null;
 
+    function getActivePlanLimits() {
+      const defaults = { maxAgents: null, kasirku: true, kalender: true, gcalSync: true, radarLeads: true, label: 'VIP' };
+      if (!activeLicenseState || !activeLicenseState.active) return defaults;
+      const plan = String(activeLicenseState.plan || 'PRO').toUpperCase();
+      const map = {
+        TRIAL:   { maxAgents: 2,    kasirku: true, kalender: true, gcalSync: true,  radarLeads: true,  label: 'Trial' },
+        STARTER: { maxAgents: 3,    kasirku: true, kalender: true, gcalSync: false, radarLeads: false, label: 'Starter' },
+        PRO:     { maxAgents: 10,   kasirku: true, kalender: true, gcalSync: true,  radarLeads: true,  label: 'Pro' },
+        AGENCY:  { maxAgents: null, kasirku: true, kalender: true, gcalSync: true,  radarLeads: true,  label: 'Agency' },
+        VIP:     { maxAgents: null, kasirku: true, kalender: true, gcalSync: true,  radarLeads: true,  label: 'VIP' },
+      };
+      return activeLicenseState.limits || map[plan] || defaults;
+    }
+
     function toggleProfileLicenseCard() {
       const wrap = document.getElementById('profile-license-accordion');
       const chev = document.getElementById('profile-license-chevron');
@@ -1154,6 +1182,13 @@
         if (profExpMiniEl) profExpMiniEl.textContent = 'Klik untuk aktivasi lisensi';
         if (profEmailEl) profEmailEl.textContent = lic?.email || '-';
         if (deactBtn) deactBtn.classList.add('hidden');
+        if (typeof currentTab !== 'undefined' && currentTab !== 'profile' && typeof switchTab === 'function') {
+          switchTab('profile');
+        }
+        const acc = document.getElementById('profile-license-accordion');
+        const chev = document.getElementById('profile-license-chevron');
+        if (acc && !acc.classList.contains('open')) acc.classList.add('open');
+        if (chev) chev.classList.add('rotate-180');
       }
       safeRefreshIcons();
     }
@@ -1193,7 +1228,8 @@
           throw new Error(data.error || 'Aktivasi gagal');
         }
         updateLicenseUi(data);
-        showToast(`✅ Lisensi ${data.plan || 'PRO'} berhasil diaktifkan!`, 'success');
+        showToast(`✅ Lisensi ${data.plan || 'PRO'} berhasil diaktifkan! Semua fitur terbuka.`, 'success');
+        if (typeof switchTab === 'function') switchTab('agent');
       } catch (err) {
         if (reasonEl) {
           reasonEl.textContent = `❌ ${err.message}`;

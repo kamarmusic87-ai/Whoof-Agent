@@ -2112,6 +2112,8 @@
       renderAll();
       renderKasirku();
       syncWaBridgeStatusOnBoot();
+      checkAppLicenseGate(1);
+      setInterval(() => checkAppLicenseGate(1), 30 * 60 * 1000);
       setTimeout(() => checkHeaderUpdateIndicator(false), 2500);
       setInterval(() => checkHeaderUpdateIndicator(false), 2 * 60 * 60 * 1000);
     });

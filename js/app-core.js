@@ -648,6 +648,24 @@
 
     // --- NAVIGATION ---
     function switchTab(tabId) {
+      if (tabId !== 'profile' && typeof activeLicenseState !== 'undefined' && activeLicenseState !== null && !activeLicenseState.active) {
+        showToast('🔒 Masukkan Email & Kode Lisensi Anda di Profil → Lisensi & Masa Aktif untuk membuka fitur aplikasi.', 'error');
+        if (currentTab !== 'profile') {
+          switchTab('profile');
+        }
+        const acc = document.getElementById('profile-license-accordion');
+        const chev = document.getElementById('profile-license-chevron');
+        if (acc && !acc.classList.contains('open')) acc.classList.add('open');
+        if (chev) chev.classList.add('rotate-180');
+        return;
+      }
+      if (tabId === 'leads' && typeof activeLicenseState !== 'undefined' && activeLicenseState?.active && typeof getActivePlanLimits === 'function') {
+        const lim = getActivePlanLimits();
+        if (!lim.radarLeads) {
+          showToast(`🔒 Fitur Radar Leads tersedia mulai paket PRO / AGENCY (paket Anda: ${activeLicenseState.plan}).`, 'error');
+          return;
+        }
+      }
       currentTab = tabId;
       document.querySelectorAll('.tab-panel').forEach(el => el.classList.add('hidden'));
       const target = document.getElementById(`tab-${tabId}`);

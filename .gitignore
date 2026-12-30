@@ -4,6 +4,7 @@ wa_auth/
 db_data/
 server.log
 generate-license.js
+BUAT_LISENSI.bat
 agent_media_store.json
 radar_leads.json
 saved_wa_contacts.json

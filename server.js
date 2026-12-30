@@ -1278,12 +1278,20 @@ async function evaluateCurrentLicense({ refreshOnline = false } = {}) {
     };
   }
 
+  const PLAN_LIMITS = {
+    TRIAL:   { maxAgents: 2,    kasirku: true, kalender: true, gcalSync: true,  radarLeads: true,  label: 'Trial' },
+    STARTER: { maxAgents: 3,    kasirku: true, kalender: true, gcalSync: false, radarLeads: false, label: 'Starter' },
+    PRO:     { maxAgents: 10,   kasirku: true, kalender: true, gcalSync: true,  radarLeads: true,  label: 'Pro' },
+    AGENCY:  { maxAgents: null, kasirku: true, kalender: true, gcalSync: true,  radarLeads: true,  label: 'Agency' },
+    VIP:     { maxAgents: null, kasirku: true, kalender: true, gcalSync: true,  radarLeads: true,  label: 'VIP' },
+  };
   const daysLeft = localCheck.expiresAt ? Math.max(0, Math.ceil((localCheck.expiresAt - Date.now()) / 86400000)) : null;
   return {
     active: true,
     status: 'active',
     email: stored.email,
     plan: localCheck.plan,
+    limits: PLAN_LIMITS[localCheck.plan] || PLAN_LIMITS.PRO,
     expiresAt: localCheck.expiresAt,
     daysLeft,
     activatedAt: stored.activatedAt,
@@ -2666,6 +2674,11 @@ function scheduleServerWaAutoReply(incomingEntry) {
 
     const latest = items[items.length - 1];
     try {
+      const licStatus = await evaluateCurrentLicense({ refreshOnline: false });
+      if (!licStatus.active) {
+        console.log(`🔒 Server Auto-Reply 24/7 dilewati untuk ${latest.name}: Lisensi belum aktif / masa aktif habis (${licStatus.status}).`);
+        return;
+      }
       const { db } = tenantDb.getHostOwnerDb();
       const loaded = tenantDb.loadDashboardState(db);
       if (!loaded.initialized) return;
