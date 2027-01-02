@@ -614,7 +614,7 @@
         <p class="text-[10px] font-semibold uppercase tracking-wider text-stone-400">Status Aplikasi & Sistem</p>
         <div class="flex items-center justify-between">
           <span class="text-stone-400">Versi Aplikasi</span>
-          <span id="acct-app-version" data-app-version-badge class="px-2 py-0.5 rounded-full bg-violet-500/20 border border-violet-400/30 text-[10px] font-semibold text-violet-200">v2.6.6</span>
+          <span id="acct-app-version" data-app-version-badge class="px-2 py-0.5 rounded-full bg-violet-500/20 border border-violet-400/30 text-[10px] font-semibold text-violet-200">v2.6.7</span>
         </div>
         <div class="flex items-center justify-between">
           <span class="text-stone-400">Status Langganan</span>
@@ -1014,7 +1014,7 @@
             <div id="header-update-popover" class="hidden absolute right-0 top-12 z-50 w-72 glass-main rounded-2xl p-3.5 border border-white/15 shadow-2xl space-y-2.5">
               <div class="flex items-center justify-between">
                 <p class="text-xs font-semibold text-white">Status Update Aplikasi</p>
-                <span id="header-update-ver-badge" class="px-2 py-0.5 rounded-full bg-white/10 text-[10px] font-mono text-stone-300">v2.6.6</span>
+                <span id="header-update-ver-badge" class="px-2 py-0.5 rounded-full bg-white/10 text-[10px] font-mono text-stone-300">v2.6.7</span>
               </div>
               <div id="header-update-body" class="text-[11px] text-stone-300 leading-relaxed">
                 Klik tombol di bawah untuk mengecek pembaruan terbaru.
@@ -1164,7 +1164,7 @@
               <p class="text-[10px] font-semibold uppercase tracking-wider text-stone-400">Status Aplikasi & Sistem</p>
               <div class="flex items-center justify-between">
                 <span class="text-stone-400">Versi Aplikasi</span>
-                <span id="page-app-version" data-app-version-badge class="px-2 py-0.5 rounded-full bg-violet-500/20 border border-violet-400/30 text-[10px] font-semibold text-violet-200">v2.6.6</span>
+                <span id="page-app-version" data-app-version-badge class="px-2 py-0.5 rounded-full bg-violet-500/20 border border-violet-400/30 text-[10px] font-semibold text-violet-200">v2.6.7</span>
               </div>
               <div class="flex items-center justify-between">
                 <span class="text-stone-400">Mesin AI Aktif</span>
@@ -1888,6 +1888,47 @@
         </div>
 
         <div id="keuangan-kasirku-pane" class="space-y-5">
+          <!-- Ringkasan Shift Kasir Hari Ini (Ala Qasir -> Keuangan) -->
+          <div class="glass-card rounded-3xl p-4 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 flex-1 min-w-[260px]">
+                <div class="bg-black/25 border border-white/10 rounded-2xl px-3 py-2">
+                  <p class="text-[10px] text-stone-400">Omzet Hari Ini</p>
+                  <p id="kasir-kpi-omzet" class="text-sm font-bold text-emerald-300 mt-0.5">Rp 0</p>
+                </div>
+                <div class="bg-black/25 border border-white/10 rounded-2xl px-3 py-2">
+                  <p class="text-[10px] text-stone-400">Nota / Transaksi</p>
+                  <p id="kasir-kpi-count" class="text-sm font-bold text-white mt-0.5">0 nota</p>
+                </div>
+                <div class="bg-black/25 border border-white/10 rounded-2xl px-3 py-2">
+                  <p class="text-[10px] text-stone-400">Estimasi Laba Kotor</p>
+                  <p id="kasir-kpi-profit" class="text-sm font-bold text-sky-300 mt-0.5">Rp 0</p>
+                </div>
+                <div class="bg-black/25 border border-white/10 rounded-2xl px-3 py-2">
+                  <p class="text-[10px] text-stone-400">Cash / QRIS / TF</p>
+                  <p id="kasir-kpi-methods" class="text-[11px] font-semibold text-stone-200 mt-1 truncate">0 / 0 / 0</p>
+                </div>
+              </div>
+              <button type="button" onclick="toggleKasirExpenseBox()" class="px-3.5 py-2 rounded-2xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/30 text-xs font-semibold text-rose-200 transition inline-flex items-center gap-1.5 shrink-0">
+                <i data-lucide="minus-circle" class="w-3.5 h-3.5"></i>
+                <span>Kas Keluar</span>
+              </button>
+            </div>
+
+            <!-- Form Kas Keluar Langsung Masuk Keuangan -->
+            <form id="kasir-expense-box" onsubmit="addKasirExpense(event)" class="hidden pt-3 border-t border-white/10 grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+              <input id="kasir-exp-desc" type="text" required placeholder="Pengeluaran kasir (mis: Beli es batu, plastik, ongkir...)" class="sm:col-span-5 bg-black/40 border border-white/15 rounded-xl px-3 py-2 text-xs text-white placeholder-stone-500 focus:outline-none focus:border-rose-400/60" />
+              <select id="kasir-exp-cat" class="sm:col-span-3 bg-black/45 border border-white/15 rounded-xl px-2.5 py-2 text-xs text-white focus:outline-none focus:border-rose-400/60">
+                <option value="Operasional">Operasional</option>
+                <option value="Bahan Baku">Bahan Baku</option>
+                <option value="Gaji">Gaji</option>
+                <option value="Lainnya">Lainnya</option>
+              </select>
+              <input id="kasir-exp-amount" type="number" min="1" required placeholder="Nominal (Rp)" class="sm:col-span-2 bg-black/40 border border-white/15 rounded-xl px-3 py-2 text-xs text-white placeholder-stone-500 focus:outline-none focus:border-rose-400/60" />
+              <button type="submit" class="sm:col-span-2 py-2 px-3 rounded-xl bg-rose-500/25 hover:bg-rose-500/35 border border-rose-400/40 text-xs font-semibold text-rose-100 transition whitespace-nowrap">Catat Keluar</button>
+            </form>
+          </div>
+
           <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
             <!-- LEFT: Katalog Paket Cepat + Item Manual + Riwayat Nota -->
             <div class="lg:col-span-7 space-y-5">
@@ -1918,6 +1959,12 @@
                   </div>
                 </div>
 
+                <!-- Pencarian Cepat Produk (Ala Qasir) -->
+                <div class="relative">
+                  <i data-lucide="search" class="w-3.5 h-3.5 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+                  <input id="kasir-search-input" type="text" oninput="renderKasirCatalog()" placeholder="Cari nama produk atau paket..." class="w-full bg-black/35 border border-white/15 rounded-xl pl-8 pr-3 py-2 text-xs text-white placeholder-stone-500 focus:outline-none focus:border-emerald-400/60" />
+                </div>
+
                 <!-- Filter Kategori Produk -->
                 <div id="kasirku-category-tabs" class="flex flex-wrap items-center gap-1.5">
                   <!-- Populated dynamically -->
@@ -1935,9 +1982,11 @@
                     <button type="button" onclick="cancelKasirCatalogEdit()" class="text-[11px] text-stone-400 hover:text-white">Batal</button>
                   </div>
                   <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
-                    <input id="kasir-edit-name" type="text" required placeholder="Nama produk/paket" class="sm:col-span-5 bg-black/40 border border-white/15 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-sky-400/60" />
-                    <input id="kasir-edit-price" type="number" min="1" required placeholder="Harga (Rp)" class="sm:col-span-3 bg-black/40 border border-white/15 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-sky-400/60" />
-                    <select id="kasir-edit-category" class="sm:col-span-4 bg-black/45 border border-white/15 rounded-xl px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-sky-400/60">
+                    <input id="kasir-edit-name" type="text" required placeholder="Nama produk/paket" class="sm:col-span-4 bg-black/40 border border-white/15 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-sky-400/60" />
+                    <input id="kasir-edit-price" type="number" min="1" required placeholder="Harga Jual (Rp)" class="sm:col-span-2 bg-black/40 border border-white/15 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-sky-400/60" />
+                    <input id="kasir-edit-cost" type="number" min="0" placeholder="Modal/HPP" class="sm:col-span-2 bg-black/40 border border-white/15 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-sky-400/60" />
+                    <input id="kasir-edit-stock" type="number" min="0" placeholder="Stok (kosong=∞)" class="sm:col-span-2 bg-black/40 border border-white/15 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-sky-400/60" />
+                    <select id="kasir-edit-category" class="sm:col-span-2 bg-black/45 border border-white/15 rounded-xl px-2 py-1.5 text-xs text-white focus:outline-none focus:border-sky-400/60">
                       <!-- Populated dynamically -->
                     </select>
                   </div>
@@ -1950,17 +1999,19 @@
                 <form onsubmit="addKasirCatalogItem(event)" class="pt-3 border-t border-white/10 space-y-2">
                   <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
                     <input id="kasir-cat-name" type="text" required placeholder="Tambah produk/paket baru" class="sm:col-span-4 bg-black/40 border border-white/15 rounded-xl px-3 py-2 text-xs text-white placeholder-stone-500 focus:outline-none focus:border-emerald-400/60" />
-                    <input id="kasir-cat-price" type="number" min="1" required placeholder="Harga (Rp)" class="sm:col-span-3 bg-black/40 border border-white/15 rounded-xl px-3 py-2 text-xs text-white placeholder-stone-500 focus:outline-none focus:border-emerald-400/60" />
-                    <select id="kasir-cat-category" class="sm:col-span-3 bg-black/45 border border-white/15 rounded-xl px-2.5 py-2 text-xs text-white focus:outline-none focus:border-emerald-400/60" title="Pilih kategori produk">
+                    <input id="kasir-cat-price" type="number" min="1" required placeholder="Harga Jual" class="sm:col-span-2 bg-black/40 border border-white/15 rounded-xl px-3 py-2 text-xs text-white placeholder-stone-500 focus:outline-none focus:border-emerald-400/60" />
+                    <input id="kasir-cat-cost" type="number" min="0" placeholder="Modal (ops.)" class="sm:col-span-2 bg-black/40 border border-white/15 rounded-xl px-2.5 py-2 text-xs text-white placeholder-stone-500 focus:outline-none focus:border-emerald-400/60" />
+                    <input id="kasir-cat-stock" type="number" min="0" placeholder="Stok (ops.)" class="sm:col-span-2 bg-black/40 border border-white/15 rounded-xl px-2.5 py-2 text-xs text-white placeholder-stone-500 focus:outline-none focus:border-emerald-400/60" />
+                    <select id="kasir-cat-category" class="sm:col-span-2 bg-black/45 border border-white/15 rounded-xl px-2 py-2 text-xs text-white focus:outline-none focus:border-emerald-400/60" title="Pilih kategori produk">
                       <!-- Populated dynamically -->
                     </select>
-                    <label class="sm:col-span-2 cursor-pointer py-2 px-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-[11px] font-medium text-stone-200 transition flex items-center justify-center gap-1 whitespace-nowrap" title="Upload foto paket (opsional)">
-                      <i data-lucide="image-plus" class="w-3.5 h-3.5 text-emerald-300 shrink-0"></i>
-                      <span id="kasir-cat-img-label">Foto</span>
-                      <input id="kasir-cat-img-input" type="file" accept="image/*" onchange="handleKasirNewImageSelect(event)" class="hidden" />
-                    </label>
                   </div>
                   <div class="flex flex-wrap items-center justify-between gap-2">
+                    <label class="cursor-pointer py-1.5 px-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-[11px] font-medium text-stone-200 transition flex items-center justify-center gap-1.5 whitespace-nowrap" title="Upload foto paket (opsional)">
+                      <i data-lucide="image-plus" class="w-3.5 h-3.5 text-emerald-300 shrink-0"></i>
+                      <span id="kasir-cat-img-label">Upload Foto</span>
+                      <input id="kasir-cat-img-input" type="file" accept="image/*" onchange="handleKasirNewImageSelect(event)" class="hidden" />
+                    </label>
                     <div id="kasir-cat-img-preview-wrap" class="hidden items-center gap-2 bg-black/25 border border-white/10 rounded-xl px-2.5 py-1.5 w-fit">
                       <img id="kasir-cat-img-preview" src="" alt="Preview" class="w-8 h-8 rounded-lg object-cover border border-white/15" />
                       <span class="text-[10px] text-emerald-200">Foto siap ditambahkan</span>
@@ -1982,9 +2033,17 @@
 
               <!-- Riwayat Nota Kasirku -->
               <div class="glass-card rounded-3xl p-5 space-y-3">
-                <div class="flex items-center justify-between">
+                <div class="flex flex-wrap items-center justify-between gap-2">
                   <h3 class="text-sm font-semibold text-white">Riwayat Nota Kasirku</h3>
-                  <span id="kasirku-receipt-count" class="text-[11px] text-stone-400">0 nota</span>
+                  <div class="flex items-center gap-2">
+                    <span id="kasirku-receipt-filtered-total" class="text-[11px] font-semibold text-emerald-300"></span>
+                    <span id="kasirku-receipt-count" class="text-[11px] text-stone-400">0 nota</span>
+                  </div>
+                </div>
+                <div id="kasirku-pay-filter-tabs" class="flex flex-wrap items-center gap-1.5">
+                  <button type="button" data-pay-filter="all" onclick="setKasirPaymentFilter('all')" class="px-3 py-1 rounded-full text-[11px] font-semibold bg-emerald-500/25 text-emerald-200 border border-emerald-400/40 transition">Semua</button>
+                  <button type="button" data-pay-filter="tunai" onclick="setKasirPaymentFilter('tunai')" class="px-3 py-1 rounded-full text-[11px] font-medium bg-white/5 text-stone-300 border border-white/10 hover:bg-white/10 transition">Tunai (Cash)</button>
+                  <button type="button" data-pay-filter="nontunai" onclick="setKasirPaymentFilter('nontunai')" class="px-3 py-1 rounded-full text-[11px] font-medium bg-white/5 text-stone-300 border border-white/10 hover:bg-white/10 transition">Non-Tunai (QRIS / Transfer)</button>
                 </div>
                 <div id="kasirku-receipts-list" class="space-y-2.5 max-h-96 overflow-y-auto pr-1">
                   <!-- Populated dynamically -->
@@ -2054,17 +2113,35 @@
                 <!-- Metode Pembayaran -->
                 <div class="grid grid-cols-3 gap-1.5">
                   <label class="cursor-pointer">
-                    <input type="radio" name="kasir-method" value="Cash" checked class="peer hidden" />
+                    <input type="radio" name="kasir-method" value="Cash" checked onchange="renderKasirCart()" class="peer hidden" />
                     <div class="peer-checked:bg-white/15 peer-checked:border-white/40 peer-checked:text-white text-stone-400 border border-white/10 bg-black/25 rounded-xl py-1.5 text-center text-[11px] font-medium transition">Cash</div>
                   </label>
                   <label class="cursor-pointer">
-                    <input type="radio" name="kasir-method" value="QRIS" class="peer hidden" />
+                    <input type="radio" name="kasir-method" value="QRIS" onchange="renderKasirCart()" class="peer hidden" />
                     <div class="peer-checked:bg-white/15 peer-checked:border-white/40 peer-checked:text-white text-stone-400 border border-white/10 bg-black/25 rounded-xl py-1.5 text-center text-[11px] font-medium transition">QRIS</div>
                   </label>
                   <label class="cursor-pointer">
-                    <input type="radio" name="kasir-method" value="Transfer" class="peer hidden" />
+                    <input type="radio" name="kasir-method" value="Transfer" onchange="renderKasirCart()" class="peer hidden" />
                     <div class="peer-checked:bg-white/15 peer-checked:border-white/40 peer-checked:text-white text-stone-400 border border-white/10 bg-black/25 rounded-xl py-1.5 text-center text-[11px] font-medium transition">Transfer</div>
                   </label>
+                </div>
+
+                <!-- Uang Diterima & Kembalian Otomatis (Muncul saat Cash + Lunas) -->
+                <div id="kasir-cash-wrap" class="space-y-2 bg-emerald-500/10 border border-emerald-400/25 rounded-xl p-2.5">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="text-emerald-200 text-[11px]">Uang Diterima (Rp)</span>
+                    <input id="kasir-cash-received" type="number" min="0" value="0" oninput="renderKasirCart()" class="w-32 text-right bg-black/40 border border-emerald-400/35 rounded-lg px-2.5 py-1 text-xs text-white focus:outline-none" />
+                  </div>
+                  <div class="flex flex-wrap gap-1">
+                    <button type="button" onclick="setKasirQuickCash('exact')" class="px-2 py-0.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-[10px] text-emerald-200 font-medium">Uang Pas</button>
+                    <button type="button" onclick="setKasirQuickCash(50000)" class="px-2 py-0.5 rounded-lg bg-white/10 hover:bg-white/15 text-[10px] text-stone-200">50rb</button>
+                    <button type="button" onclick="setKasirQuickCash(100000)" class="px-2 py-0.5 rounded-lg bg-white/10 hover:bg-white/15 text-[10px] text-stone-200">100rb</button>
+                    <button type="button" onclick="setKasirQuickCash(200000)" class="px-2 py-0.5 rounded-lg bg-white/10 hover:bg-white/15 text-[10px] text-stone-200">200rb</button>
+                  </div>
+                  <div class="flex items-center justify-between text-[11px] pt-1 border-t border-white/10">
+                    <span class="text-stone-300">Kembalian</span>
+                    <span id="kasir-cash-change" class="font-bold text-emerald-300">Rp 0</span>
+                  </div>
                 </div>
               </div>
 

@@ -962,6 +962,10 @@
       document.getElementById('kasir-edit-id').value = item.id;
       document.getElementById('kasir-edit-name').value = item.name;
       document.getElementById('kasir-edit-price').value = item.price;
+      const editCostEl = document.getElementById('kasir-edit-cost');
+      const editStockEl = document.getElementById('kasir-edit-stock');
+      if (editCostEl) editCostEl.value = item.cost ? String(item.cost) : '';
+      if (editStockEl) editStockEl.value = (item.stock !== undefined && item.stock !== null && item.stock !== '') ? String(item.stock) : '';
       const editSel = document.getElementById('kasir-edit-category');
       if (editSel) editSel.value = (item.category && kasirCategories.includes(item.category)) ? item.category : '';
       const form = document.getElementById('kasir-edit-form');
@@ -980,12 +984,16 @@
       const id = Number(document.getElementById('kasir-edit-id')?.value || 0);
       const name = (document.getElementById('kasir-edit-name')?.value || '').trim();
       const price = Number(document.getElementById('kasir-edit-price')?.value || 0);
+      const costRaw = document.getElementById('kasir-edit-cost')?.value ?? '';
+      const stockRaw = document.getElementById('kasir-edit-stock')?.value ?? '';
       const category = (document.getElementById('kasir-edit-category')?.value || '').trim();
       if (!id || !name || price <= 0) return;
       const item = kasirCatalog.find(c => c.id === id);
       if (!item) return;
       item.name = name;
       item.price = price;
+      item.cost = costRaw !== '' ? Math.max(0, Number(costRaw)) : 0;
+      item.stock = stockRaw !== '' ? Math.max(0, Math.floor(Number(stockRaw))) : null;
       item.category = category;
       saveKasirState(false, true);
       cancelKasirCatalogEdit();
@@ -1012,6 +1020,7 @@
       renderKasirCatalog();
       renderKasirCart();
       renderKasirReceipts();
+      renderKasirShiftSummary();
       const todayIso = new Date().toISOString().slice(0, 10);
       const todayTotal = kasirReceipts
         .filter(r => r.date === todayIso)
@@ -1143,7 +1152,12 @@
           }
           <div class="min-w-0 px-0.5">
             <p class="text-xs font-semibold text-white truncate">${escapeHtml(item.name)}</p>
-            <p class="text-xs font-bold text-emerald-300 mt-0.5">${formatRupiah(item.price)}</p>
+            <div class="flex items-center justify-between gap-1 mt-0.5">
+              <p class="text-xs font-bold text-emerald-300">${formatRupiah(item.price)}</p>
+              ${(item.stock !== undefined && item.stock !== null && item.stock !== '')
+                ? `<span class="px-1.5 py-0.5 rounded-full text-[9px] font-semibold ${Number(item.stock) <= 0 ? 'bg-rose-500/20 text-rose-300 border border-rose-400/30' : 'bg-white/10 text-stone-300'}">${Number(item.stock) <= 0 ? 'Habis' : `Stok ${item.stock}`}</span>`
+                : ''}
+            </div>
           </div>
         </div>
       `;
@@ -1158,9 +1172,19 @@
         return;
       }
 
+      const searchQ = (document.getElementById('kasir-search-input')?.value || '').trim().toLowerCase();
+      const sourceList = searchQ
+        ? kasirCatalog.filter(it => `${it.name || ''} ${it.category || ''}`.toLowerCase().includes(searchQ))
+        : kasirCatalog;
+
+      if (sourceList.length === 0) {
+        container.innerHTML = `<p class="text-xs text-stone-400 text-center py-6">Produk "${escapeHtml(searchQ)}" tidak ditemukan.</p>`;
+        return;
+      }
+
       // Single category view (filtered)
       if (activeKasirCategoryFilter !== '__all__') {
-        const filtered = kasirCatalog.filter(item => {
+        const filtered = sourceList.filter(item => {
           if (activeKasirCategoryFilter === '__none__') {
             return !item.category || !kasirCategories.includes(item.category);
           }
@@ -1177,17 +1201,17 @@
 
       // "Semua" view: group neatly by user categories when categories exist
       if (kasirCategories.length === 0) {
-        container.innerHTML = `<div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">${kasirCatalog.map(renderKasirItemCard).join('')}</div>`;
+        container.innerHTML = `<div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">${sourceList.map(renderKasirItemCard).join('')}</div>`;
         safeRefreshIcons();
         return;
       }
 
       const groups = [];
       kasirCategories.forEach((cat, idx) => {
-        const items = kasirCatalog.filter(it => (it.category || '') === cat);
+        const items = sourceList.filter(it => (it.category || '') === cat);
         if (items.length > 0) groups.push({ label: cat, items, catIndex: idx });
       });
-      const uncategorized = kasirCatalog.filter(it => !it.category || !kasirCategories.includes(it.category));
+      const uncategorized = sourceList.filter(it => !it.category || !kasirCategories.includes(it.category));
       if (uncategorized.length > 0) {
         groups.push({ label: 'Lainnya', items: uncategorized, catIndex: -1 });
       }
@@ -1213,15 +1237,21 @@
       e.preventDefault();
       const nameEl = document.getElementById('kasir-cat-name');
       const priceEl = document.getElementById('kasir-cat-price');
+      const costEl = document.getElementById('kasir-cat-cost');
+      const stockEl = document.getElementById('kasir-cat-stock');
       const catEl = document.getElementById('kasir-cat-category');
       const name = (nameEl?.value || '').trim();
       const price = Number(priceEl?.value || 0);
+      const cost = costEl && costEl.value !== '' ? Math.max(0, Number(costEl.value)) : 0;
+      const stock = stockEl && stockEl.value !== '' ? Math.max(0, Math.floor(Number(stockEl.value))) : null;
       const category = (catEl?.value || '').trim();
       if (!name || price <= 0) return;
-      kasirCatalog.push({ id: Date.now(), name, price, category, image: pendingKasirNewImage || '' });
+      kasirCatalog.push({ id: Date.now(), name, price, cost, stock, category, image: pendingKasirNewImage || '' });
       saveKasirState(false, true);
       if (nameEl) nameEl.value = '';
       if (priceEl) priceEl.value = '';
+      if (costEl) costEl.value = '';
+      if (stockEl) stockEl.value = '';
       clearKasirNewImage();
       renderKasirCategoryUI();
       renderKasirCatalog();
@@ -1238,9 +1268,21 @@
     function addKasirCartItem(catalogId) {
       const item = kasirCatalog.find(c => c.id === catalogId);
       if (!item) return;
-      const existing = kasirCart.find(c => c.name === item.name && c.price === item.price);
+      const hasStock = item.stock !== undefined && item.stock !== null && item.stock !== '';
+      const existing = kasirCart.find(c => (c.catalogId && c.catalogId === item.id) || (c.name === item.name && c.price === item.price));
+      if (hasStock) {
+        const nextQty = (existing ? existing.qty : 0) + 1;
+        if (Number(item.stock) <= 0) {
+          showToast(`Stok "${item.name}" habis! Edit produk untuk menambah stok.`, 'error');
+          return;
+        }
+        if (nextQty > Number(item.stock)) {
+          showToast(`Stok "${item.name}" hanya tersisa ${item.stock}.`, 'info');
+          return;
+        }
+      }
       if (existing) existing.qty += 1;
-      else kasirCart.push({ id: Date.now() + Math.random(), name: item.name, price: Number(item.price), qty: 1 });
+      else kasirCart.push({ id: Date.now() + Math.random(), catalogId: item.id, name: item.name, price: Number(item.price), cost: Number(item.cost || 0), qty: 1 });
       renderKasirCart();
     }
 
@@ -1268,25 +1310,41 @@
       kasirCart = [];
       const d = document.getElementById('kasir-discount');
       const dp = document.getElementById('kasir-dp-amount');
+      const cr = document.getElementById('kasir-cash-received');
       const n = document.getElementById('kasir-cust-name');
       const p = document.getElementById('kasir-cust-phone');
       if (d) d.value = '0';
       if (dp) dp.value = '0';
+      if (cr) cr.value = '0';
       if (n) n.value = '';
       if (p) p.value = '';
       renderKasirCart();
     }
 
+    function setKasirQuickCash(val) {
+      const { total } = getKasirComputed();
+      const cr = document.getElementById('kasir-cash-received');
+      if (!cr) return;
+      cr.value = val === 'exact' ? String(total) : String(Number(val || 0));
+      renderKasirCart();
+    }
+
     function getKasirComputed() {
       const subtotal = kasirCart.reduce((s, it) => s + (Number(it.price) * Number(it.qty)), 0);
+      const costTotal = kasirCart.reduce((s, it) => s + (Number(it.cost || 0) * Number(it.qty)), 0);
       const discount = Math.max(0, Number(document.getElementById('kasir-discount')?.value || 0));
       const total = Math.max(0, subtotal - discount);
+      const grossProfit = total - costTotal;
       const status = document.querySelector('input[name="kasir-status"]:checked')?.value || 'Lunas';
       const method = document.querySelector('input[name="kasir-method"]:checked')?.value || 'Cash';
       const dpInput = Math.max(0, Number(document.getElementById('kasir-dp-amount')?.value || 0));
       const paidAmount = status === 'Lunas' ? total : (status === 'DP' ? Math.min(dpInput, total) : 0);
       const remaining = Math.max(0, total - paidAmount);
-      return { subtotal, discount, total, status, method, paidAmount, remaining };
+      const cashReceived = Math.max(0, Number(document.getElementById('kasir-cash-received')?.value || 0));
+      const changeAmount = (status === 'Lunas' && method === 'Cash' && cashReceived > 0)
+        ? Math.max(0, cashReceived - total)
+        : 0;
+      return { subtotal, costTotal, grossProfit, discount, total, status, method, paidAmount, remaining, cashReceived, changeAmount };
     }
 
     function renderKasirCart() {
@@ -1310,17 +1368,21 @@
           </div>
         `).join('');
       }
-      const { total, status, remaining } = getKasirComputed();
+      const { total, status, method, remaining, changeAmount } = getKasirComputed();
       const totalEl = document.getElementById('kasirku-total');
       const dpWrap = document.getElementById('kasir-dp-wrap');
       const remEl = document.getElementById('kasirku-remaining');
+      const cashWrap = document.getElementById('kasir-cash-wrap');
+      const changeEl = document.getElementById('kasir-cash-change');
       if (totalEl) totalEl.textContent = formatRupiah(total);
       if (dpWrap) dpWrap.classList.toggle('hidden', status !== 'DP');
       if (remEl) remEl.textContent = formatRupiah(remaining);
+      if (cashWrap) cashWrap.classList.toggle('hidden', !(status === 'Lunas' && method === 'Cash'));
+      if (changeEl) changeEl.textContent = formatRupiah(changeAmount);
     }
 
     function buildKasirReceiptObject() {
-      const { subtotal, discount, total, status, method, paidAmount, remaining } = getKasirComputed();
+      const { subtotal, costTotal, grossProfit, discount, total, status, method, paidAmount, remaining, cashReceived, changeAmount } = getKasirComputed();
       return {
         id: Date.now(),
         invoiceNo: generateKasirInvoiceNo(),
@@ -1330,12 +1392,16 @@
         customerPhone: (document.getElementById('kasir-cust-phone')?.value || '').trim(),
         items: kasirCart.map(it => ({ ...it })),
         subtotal,
+        costTotal,
+        grossProfit,
         discount,
         total,
         status,
         method,
         paidAmount,
         remaining,
+        cashReceived,
+        changeAmount,
       };
     }
 
@@ -1459,6 +1525,13 @@
         return;
       }
       const receipt = buildKasirReceiptObject();
+      // Deduct catalog stock when item has finite stock
+      receipt.items.forEach(it => {
+        const catItem = kasirCatalog.find(c => (it.catalogId && c.id === it.catalogId) || (c.name === it.name && Number(c.price) === Number(it.price)));
+        if (catItem && catItem.stock !== undefined && catItem.stock !== null && catItem.stock !== '') {
+          catItem.stock = Math.max(0, Number(catItem.stock) - Number(it.qty || 1));
+        }
+      });
       kasirReceipts.unshift(receipt);
       if (receipt.paidAmount > 0) {
         const descPrefix = receipt.status === 'DP' ? `DP Nota ${receipt.invoiceNo}` : `Nota ${receipt.invoiceNo}`;
@@ -1477,7 +1550,67 @@
       clearKasirCart();
       renderAll();
       renderKasirku();
-      showToast(`✅ Nota ${receipt.invoiceNo} tersimpan (${receipt.status})!`, 'success');
+      showToast(`✅ Nota ${receipt.invoiceNo} tersimpan (${receipt.status}) & tercatat ke Keuangan!`, 'success');
+    }
+
+    function renderKasirShiftSummary() {
+      const todayIso = new Date().toISOString().slice(0, 10);
+      const todayReceipts = (kasirReceipts || []).filter(r => r.date === todayIso);
+      const omzet = todayReceipts.reduce((s, r) => s + (Number(r.paidAmount) || 0), 0);
+      const profit = todayReceipts.reduce((s, r) => {
+        if (typeof r.grossProfit === 'number') return s + r.grossProfit;
+        const cost = (r.items || []).reduce((cs, it) => cs + (Number(it.cost || 0) * Number(it.qty || 1)), 0);
+        return s + ((Number(r.total) || 0) - cost);
+      }, 0);
+      const cashTot = todayReceipts.filter(r => r.method === 'Cash').reduce((s, r) => s + (Number(r.paidAmount) || 0), 0);
+      const qrisTot = todayReceipts.filter(r => r.method === 'QRIS').reduce((s, r) => s + (Number(r.paidAmount) || 0), 0);
+      const tfTot = todayReceipts.filter(r => r.method === 'Transfer').reduce((s, r) => s + (Number(r.paidAmount) || 0), 0);
+
+      const elOmzet = document.getElementById('kasir-kpi-omzet');
+      const elCount = document.getElementById('kasir-kpi-count');
+      const elProfit = document.getElementById('kasir-kpi-profit');
+      const elMeth = document.getElementById('kasir-kpi-methods');
+      if (elOmzet) elOmzet.textContent = formatRupiah(omzet);
+      if (elCount) elCount.textContent = `${todayReceipts.length} nota`;
+      if (elProfit) elProfit.textContent = formatRupiah(profit);
+      if (elMeth) elMeth.textContent = `${formatShortRupiah(cashTot)} / ${formatShortRupiah(qrisTot)} / ${formatShortRupiah(tfTot)}`;
+    }
+
+    function toggleKasirExpenseBox() {
+      const box = document.getElementById('kasir-expense-box');
+      if (!box) return;
+      box.classList.toggle('hidden');
+      if (!box.classList.contains('hidden')) {
+        document.getElementById('kasir-exp-desc')?.focus();
+      }
+    }
+
+    function addKasirExpense(e) {
+      e.preventDefault();
+      const descEl = document.getElementById('kasir-exp-desc');
+      const catEl = document.getElementById('kasir-exp-cat');
+      const amtEl = document.getElementById('kasir-exp-amount');
+      const desc = (descEl?.value || '').trim();
+      const category = catEl?.value || 'Operasional';
+      const amount = Number(amtEl?.value || 0);
+      if (!desc || amount <= 0) return;
+
+      transactions.push({
+        id: Date.now() + 2,
+        date: new Date().toISOString().slice(0, 10),
+        desc: `[Kasir] ${desc}`,
+        category,
+        type: 'pengeluaran',
+        amount,
+        source: 'Kasirku',
+      });
+      saveState(false, true);
+      renderAll();
+      renderKasirShiftSummary();
+      if (descEl) descEl.value = '';
+      if (amtEl) amtEl.value = '';
+      document.getElementById('kasir-expense-box')?.classList.add('hidden');
+      showToast(`Kas keluar ${formatRupiah(amount)} tercatat ke Keuangan!`, 'info');
     }
 
     function settleKasirReceipt(id) {
@@ -1662,16 +1795,43 @@
       if (r) printReceiptWindow(r);
     }
 
+    let activeKasirPaymentFilter = 'all';
+
+    function setKasirPaymentFilter(mode = 'all') {
+      activeKasirPaymentFilter = mode;
+      document.querySelectorAll('#kasirku-pay-filter-tabs [data-pay-filter]').forEach((btn) => {
+        const isAct = btn.dataset.payFilter === mode;
+        btn.className = isAct
+          ? 'px-3 py-1 rounded-full text-[11px] font-semibold bg-emerald-500/25 text-emerald-200 border border-emerald-400/40 transition'
+          : 'px-3 py-1 rounded-full text-[11px] font-medium bg-white/5 text-stone-300 border border-white/10 hover:bg-white/10 transition';
+      });
+      renderKasirReceipts();
+    }
+
     function renderKasirReceipts() {
       const list = document.getElementById('kasirku-receipts-list');
       const countEl = document.getElementById('kasirku-receipt-count');
-      if (countEl) countEl.textContent = `${kasirReceipts.length} nota`;
+      const totEl = document.getElementById('kasirku-receipt-filtered-total');
+      const filtered = kasirReceipts.filter((r) => {
+        const m = String(r?.method || 'Cash').toLowerCase();
+        if (activeKasirPaymentFilter === 'tunai') return m === 'cash' || m === 'tunai';
+        if (activeKasirPaymentFilter === 'nontunai') return m === 'qris' || m === 'transfer' || m === 'non-tunai';
+        return true;
+      });
+      const sumPaid = filtered.reduce((s, r) => s + (Number(r.paidAmount) || 0), 0);
+      if (countEl) countEl.textContent = `${filtered.length} nota`;
+      if (totEl) totEl.textContent = filtered.length > 0 ? formatRupiah(sumPaid) : '';
       if (!list) return;
-      if (kasirReceipts.length === 0) {
-        list.innerHTML = `<p class="text-xs text-stone-400 text-center py-6">Belum ada nota Kasirku tersimpan.</p>`;
+      if (filtered.length === 0) {
+        const emptyLabel = activeKasirPaymentFilter === 'tunai'
+          ? 'Belum ada nota pembayaran Tunai (Cash).'
+          : activeKasirPaymentFilter === 'nontunai'
+            ? 'Belum ada nota pembayaran Non-Tunai (QRIS / Transfer).'
+            : 'Belum ada nota Kasirku tersimpan.';
+        list.innerHTML = `<p class="text-xs text-stone-400 text-center py-6">${emptyLabel}</p>`;
         return;
       }
-      list.innerHTML = kasirReceipts.map(r => {
+      list.innerHTML = filtered.map(r => {
         const badgeCls = r.status === 'Lunas'
           ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/30'
           : r.status === 'DP'

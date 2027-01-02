@@ -699,16 +699,20 @@ async function startWhatsAppBridge({ pairingPhone = null, onPairingCode = null, 
         const msgSec = Number(msg.messageTimestamp || 0);
         if (type === 'append' && msgSec > 0 && (nowSec - msgSec) > 86400) continue;
         if (incomingMessages.some((im) => im.id === msg.key.id)) continue;
-        const jid = msg.key.remoteJid || '';
+        const rawJid = msg.key.remoteJid || '';
+        const altJid = msg.key.remoteJidAlt || msg.key.senderPn || '';
+        const jid = (rawJid.endsWith('@lid') && altJid && altJid.includes('@')) ? altJid : rawJid;
         // Skip WhatsApp Status / Story broadcasts, channels/newsletters, and non-user broadcasts
         if (!jid || jid === 'status@broadcast' || jid.endsWith('@broadcast') || jid.endsWith('@newsletter')) continue;
         const pushName = msg.pushName || jid.split('@')[0];
-        // Unwrap ephemeral / viewOnce / documentWithCaption containers
+        // Unwrap ephemeral / viewOnce / documentWithCaption / edited containers
         const rawMsg = msg.message;
         const innerMsg =
           rawMsg?.ephemeralMessage?.message ||
           rawMsg?.viewOnceMessage?.message ||
           rawMsg?.viewOnceMessageV2?.message ||
+          rawMsg?.viewOnceMessageV2Extension?.message ||
+          rawMsg?.editedMessage?.message?.protocolMessage?.editedMessage ||
           rawMsg?.documentWithCaptionMessage?.message ||
           rawMsg;
 
@@ -717,6 +721,9 @@ async function startWhatsAppBridge({ pairingPhone = null, onPairingCode = null, 
           innerMsg?.extendedTextMessage?.text ||
           innerMsg?.imageMessage?.caption ||
           innerMsg?.videoMessage?.caption ||
+          innerMsg?.documentMessage?.caption ||
+          innerMsg?.buttonsResponseMessage?.selectedDisplayText ||
+          innerMsg?.listResponseMessage?.title ||
           '';
         // Download real incoming image or voice note (audio) from WhatsApp
         let attachment = null;
@@ -1125,7 +1132,7 @@ app.get('/api/health', (req, res) => {
 
 // --- SUBSCRIPTION & LICENSE GATE ENGINE ---
 // Nanti saat website lapak online, isi LICENSE_SERVER_URL ke API website Anda (mis: https://whoofagent.com/api/license/verify)
-const LICENSE_SERVER_URL = process.env.WHOOF_LICENSE_URL || '';
+const LICENSE_SERVER_URL = process.env.WHOOF_LICENSE_URL || 'https://whoofagent.com/.netlify/functions/license-verify';
 const LICENSE_STORE_URL = process.env.WHOOF_STORE_URL || 'https://whoofagent.com/#harga';
 const LICENSE_SIGNING_SECRET = 'WHOOF_AGENT_PRO_SECRET_2026_KMR87';
 
@@ -1259,7 +1266,14 @@ async function evaluateCurrentLicense({ refreshOnline = false } = {}) {
         };
         writeStoredLicense(updated);
         const daysLeft = updated.expiresAt ? Math.max(0, Math.ceil((updated.expiresAt - Date.now()) / 86400000)) : null;
-        return { active: true, status: 'active', ...updated, daysLeft, machineId, storeUrl: LICENSE_STORE_URL };
+        const planLimits = remote.limits || {
+          TRIAL:   { maxAgents: 2,    kasirku: true, kalender: true, gcalSync: true,  radarLeads: true,  label: 'Trial' },
+          STARTER: { maxAgents: 3,    kasirku: true, kalender: true, gcalSync: false, radarLeads: false, label: 'Starter' },
+          PRO:     { maxAgents: 10,   kasirku: true, kalender: true, gcalSync: true,  radarLeads: true,  label: 'Pro' },
+          AGENCY:  { maxAgents: null, kasirku: true, kalender: true, gcalSync: true,  radarLeads: true,  label: 'Agency' },
+          VIP:     { maxAgents: null, kasirku: true, kalender: true, gcalSync: true,  radarLeads: true,  label: 'VIP' },
+        }[String(updated.plan || 'PRO').toUpperCase()] || null;
+        return { active: true, status: 'active', ...updated, limits: planLimits, daysLeft, machineId, storeUrl: LICENSE_STORE_URL };
       }
     } catch {}
   }
@@ -2533,12 +2547,14 @@ async function callServerAiProvider({ settings = {}, agent = null, prompt, attac
             const res = await fetch(url, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
+              signal: typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(25000) : undefined,
               body: JSON.stringify({
                 contents: [{ role: 'user', parts }],
                 generationConfig: { temperature: temp, maxOutputTokens: maxTokens },
               }),
             });
             if (!res.ok) {
+              console.log(`⚠️ Gemini (${gm}) HTTP ${res.status}`);
               if (res.status === 404) saw404 = true;
               if (res.status === 404 || res.status === 429 || res.status === 503) continue;
               break;
@@ -2655,7 +2671,7 @@ function upsertClientMessagesInSqlite(db, state, entry, replyObj = null) {
   return client;
 }
 
-function scheduleServerWaAutoReply(incomingEntry) {
+function scheduleServerWaAutoReply(incomingEntry, retryCount = 0) {
   const key = incomingEntry.jid || incomingEntry.phone;
   if (!key) return;
 
@@ -2664,13 +2680,27 @@ function scheduleServerWaAutoReply(incomingEntry) {
     q = { items: [], timer: null };
     serverPendingWaQueues.set(key, q);
   }
-  q.items.push(incomingEntry);
+  if (!q.items.some((x) => x.id === incomingEntry.id)) {
+    q.items.push(incomingEntry);
+  }
   if (q.timer) clearTimeout(q.timer);
 
   q.timer = setTimeout(async () => {
+    const items = (q.items || []).slice();
+    if (items.length === 0) {
+      serverPendingWaQueues.delete(key);
+      return;
+    }
+    if (!waSock || waState.status !== 'connected') {
+      if (retryCount < 3) {
+        console.log(`⏳ WA sedang reconnect, menunda auto-reply untuk ${incomingEntry.name} (percobaan ${retryCount + 1}/3)...`);
+        scheduleServerWaAutoReply(incomingEntry, retryCount + 1);
+      } else {
+        serverPendingWaQueues.delete(key);
+      }
+      return;
+    }
     serverPendingWaQueues.delete(key);
-    const items = q.items || [];
-    if (items.length === 0 || !waSock || waState.status !== 'connected') return;
 
     const latest = items[items.length - 1];
     try {
